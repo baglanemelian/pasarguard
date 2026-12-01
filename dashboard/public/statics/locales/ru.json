@@ -1359,7 +1359,13 @@
     "connectedDevice": "Подключенное устройство",
     "connectedDeviceOne": "1 подключенное устройство",
     "connectedDevices": "{{count}} подключенных устройств",
-    "liveConnection": "Активное подключение"
+    "liveConnection": "Активное подключение",
+    "deviceModel": "Модель"
+  },
+  "userOnline": {
+    "limitExceeded": "ЛИМИТ ПРЕВЫШЕН: подключено устройств {{count}} (Лимит: {{limit}})",
+    "onlineWithCount": "Онлайн: подключено активных устройств {{count}}{{limit}}",
+    "offlineNoDevices": "Офлайн (нет подключенных устройств){{limit}}"
   },
   "search": "Поиск",
   "status.active": "Активный",

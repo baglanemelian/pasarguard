@@ -3,16 +3,24 @@ import asyncio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_object_session
 
-from app.db.models import Admin, AdminRole, AdminStatus, User
+from app.db import GetDB
+from app.db.crud.user import get_user_by_id
+from app.db.models import Admin, AdminRole, AdminStatus, User, UserStatus
 from app.models.user import UserNotificationResponse
 from app.nats.node_rpc import encode_node_command, node_nats_client
 from app.nats.proto_utils import serialize_proto_message, serialize_proto_messages
 from app.node import node_manager
+from app.node.live_tracker import live_ip_tracker
 from app.node.user import _serialize_user_for_node, serialize_user, serialize_users_for_node
 from app.utils.logger import get_logger
 from config import nats_settings, runtime_settings
 
 logger = get_logger("node-sync")
+_active_enforcements: set[int] = set()
+
+
+def is_user_enforcement_active(user_id: int) -> bool:
+    return user_id in _active_enforcements
 
 
 def _chunk_serialized_users_for_nats(users: list[dict]) -> list[list[dict]]:
@@ -174,15 +182,37 @@ async def sync_users(users: list[User]) -> None:
     asyncio.create_task(_dispatch_users_update(proto_users))
 
 
-async def sever_user_connections(user: User) -> None:
-    """Sever all active sockets for a user by temporarily removing inbounds, then re-enabling."""
+async def sever_user_connections(user: User, block_seconds: float = 10.0) -> None:
+    """Temporarily revoke user inbounds across nodes to sever all excess concurrent connections."""
+    if user.id in _active_enforcements:
+        return
+
+    _active_enforcements.add(user.id)
     try:
         proto_user_empty = _serialize_user_for_node(user.id, user.proxy_settings, inbounds=[])
-        await _dispatch_user_update(proto_user_empty)
-        await asyncio.sleep(1.5)
-        proto_user_valid = await serialize_user(user)
-        await _dispatch_user_update(proto_user_valid)
-        logger.info(f"Severed concurrent connections for user '{user.username}' (ID: {user.id})")
+        if runtime_settings.role.runs_node:
+            await node_manager.sync_user_immediately(proto_user_empty)
+            live_ip_tracker.clear_user_all_nodes(str(user.id))
+        else:
+            await _dispatch_user_update(proto_user_empty)
+
+        logger.info(
+            f"Severed concurrent connections for user '{user.username}' (ID: {user.id}) for {block_seconds:.1f}s"
+        )
+        await asyncio.sleep(max(1.0, float(block_seconds)))
+
+        async with GetDB() as db:
+            fresh_user = await get_user_by_id(db, user.id)
+            if fresh_user is None or fresh_user.status not in (UserStatus.active, UserStatus.on_hold):
+                return
+            proto_user_valid = await serialize_user(fresh_user)
+
+        if runtime_settings.role.runs_node:
+            await node_manager.sync_user_immediately(proto_user_valid)
+        else:
+            await _dispatch_user_update(proto_user_valid)
     except Exception as e:
         logger.error(f"Failed to sever connections for user '{user.username}': {e}")
+    finally:
+        _active_enforcements.discard(user.id)
 

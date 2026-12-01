@@ -1,17 +1,30 @@
 import re
 
+from app.utils.device_catalog import resolve_marketing_name
 
-def parse_device_info(
+_GENERIC_MODELS = {
+    "",
+    "client device",
+    "connected device",
+    "windows pc",
+    "apple mac",
+    "linux pc",
+    "iphone",
+    "ipad",
+    "ipod",
+}
+
+
+def parse_device_details(
     user_agent: str | None = None,
     hwid: str | None = None,
     device_os: str | None = None,
     os_version: str | None = None,
     device_model: str | None = None,
-) -> str:
+) -> dict[str, str]:
     """
-    Dynamically extracts device model, OS, and client application directly from
-    the data and headers sent by the client device.
-    No hardcoded model lists or manual dictionaries.
+    Dynamically extract device marketing name, raw model code, OS info, and client app
+    directly from client headers and User-Agent, enriched via Google Play / Apple catalog.
     """
     ua = (user_agent or "").strip()
     raw_model = (device_model or "").strip()
@@ -19,22 +32,22 @@ def parse_device_info(
     raw_os_ver = (os_version or "").strip()
 
     model = raw_model
-    os_info = f"{raw_os} {raw_os_ver}".strip() if raw_os_ver else raw_os
+    if raw_os and raw_os_ver and raw_os_ver.lower() not in raw_os.lower():
+        os_info = f"{raw_os} {raw_os_ver}".strip()
+    else:
+        os_info = raw_os or raw_os_ver
     client_name = ""
 
     # 1. Dynamically extract client app name from User-Agent
     if ua:
-        # Client apps usually put their name at the start of User-Agent (e.g. "v2rayNG/1.8.12", "FoXray/1.4.5", "sing-box/1.8.8")
         first_token = ua.split()[0]
         if "/" in first_token:
             app_part = first_token.split("/")[0].strip()
-            # Ignore generic protocol words if an app name follows
             if app_part.lower() not in {"mozilla", "okhttp", "dart", "go-http-client", "curl"}:
                 client_name = app_part
         elif not any(char in first_token for char in ";()"):
             client_name = first_token.strip()
 
-        # If client_name wasn't at the start, check inside for known client patterns
         if not client_name:
             m_app = re.search(r"([a-zA-Z0-9_\-]+)\/[\d\.]+", ua)
             if m_app:
@@ -46,7 +59,6 @@ def parse_device_info(
     if ua:
         ua_lower = ua.lower()
 
-        # Extract parenthetical info: e.g. "(Linux; Android 14; SM-S928B Build/UP1A.231005.007; wv)"
         inside_parens = ""
         m_parens = re.search(r"\((.*?)\)", ua)
         if m_parens:
@@ -62,9 +74,6 @@ def parse_device_info(
                     os_info = "Android"
 
             if not model and inside_parens:
-                # In Android UA, model is typically between '; <locale>;' or '; ' and 'Build/' or end of parens
-                # Example: "Linux; Android 14; SM-S928B Build/UP1A.231005.007; wv"
-                # Example: "Android 13; 2201116TG Build/TKQ1.221114.001"
                 parts = [p.strip() for p in inside_parens.split(";") if p.strip()]
                 for part in parts:
                     part_clean = re.sub(r"Build\/[a-zA-Z0-9_\.]+", "", part, flags=re.IGNORECASE).strip()
@@ -75,9 +84,8 @@ def parse_device_info(
                         continue
                     if part_lower.startswith("android"):
                         continue
-                    if re.match(r"^[a-z]{2}(?:-[a-z]{2})?$", part_lower):  # Locale like en-us
+                    if re.match(r"^[a-z]{2}(?:-[a-z]{2})?$", part_lower):
                         continue
-                    # Found the device model sent by the device
                     model = part_clean
                     break
 
@@ -118,24 +126,75 @@ def parse_device_info(
             if not model:
                 model = "Linux PC"
 
-    # 3. Final formatting
-    if not model and not os_info:
-        model = "Client Device"
+    # 3. Resolve marketing name from catalog (e.g. SM-S938B/DS -> Samsung Galaxy S25 Ultra)
+    resolved_name = resolve_marketing_name(model)
+    if resolved_name:
+        marketing_name = resolved_name
+    elif model:
+        marketing_name = model
+    elif os_info:
+        marketing_name = f"{os_info} Device"
+    else:
+        marketing_name = "Connected Device"
 
-    # Detect icon based on device type
-    full_text = f"{model} {os_info}".lower()
+    display_raw_model = model.strip()
+    if (
+        not display_raw_model
+        or display_raw_model.lower() == marketing_name.lower()
+        or display_raw_model.lower() in _GENERIC_MODELS
+    ):
+        display_raw_model = ""
+
+    full_text = f"{marketing_name} {display_raw_model} {os_info}".lower()
     icon = "💻" if any(k in full_text for k in ("pc", "mac", "windows", "linux")) else "📱"
 
-    parts = []
-    if model:
-        parts.append(model)
-    elif os_info:
-        parts.append(f"{os_info} Device")
+    meta_parts: list[str] = []
+    if os_info and os_info.lower() not in marketing_name.lower():
+        meta_parts.append(os_info)
+    if client_name and client_name.lower() not in marketing_name.lower():
+        meta_parts.append(client_name)
+    meta = " • ".join(meta_parts)
 
-    if os_info and os_info.lower() not in model.lower():
-        parts.append(f"({os_info})")
+    return {
+        "icon": icon,
+        "marketing_name": marketing_name,
+        "raw_model": display_raw_model,
+        "os_info": os_info,
+        "client_name": client_name,
+        "meta": meta,
+    }
 
-    if client_name and client_name.lower() not in model.lower():
-        parts.append(f"• {client_name}")
 
-    return f"{icon} {' '.join(parts)}".strip()
+def format_device_ip_key(ip: str | None, details: dict[str, str]) -> str:
+    """Format a structured 4-part key backwards-compatible with UserIPList (dict[str, int])."""
+    ip_part = str(ip).strip() if ip and str(ip).strip() else "Active"
+    icon = details.get("icon") or "📱"
+    marketing_name = details.get("marketing_name") or "Connected Device"
+    raw_model = details.get("raw_model") or ""
+    meta = details.get("meta") or ""
+    return f"{ip_part} | {icon} {marketing_name} | {raw_model} | {meta}"
+
+
+def parse_device_info(
+    user_agent: str | None = None,
+    hwid: str | None = None,
+    device_os: str | None = None,
+    os_version: str | None = None,
+    device_model: str | None = None,
+) -> str:
+    """Human-readable single-line device summary (backward-compatible helper)."""
+    details = parse_device_details(
+        user_agent=user_agent,
+        hwid=hwid,
+        device_os=device_os,
+        os_version=os_version,
+        device_model=device_model,
+    )
+    parts = [details["marketing_name"]]
+    if details["raw_model"]:
+        parts.append(f"[{details['raw_model']}]")
+    if details["os_info"] and details["os_info"].lower() not in details["marketing_name"].lower():
+        parts.append(f"({details['os_info']})")
+    if details["client_name"] and details["client_name"].lower() not in details["marketing_name"].lower():
+        parts.append(f"• {details['client_name']}")
+    return f"{details['icon']} {' '.join(parts)}".strip()

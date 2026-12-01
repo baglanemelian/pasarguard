@@ -1827,7 +1827,13 @@
     "connectedDevice": "已连接设备",
     "connectedDeviceOne": "1 个已连接设备",
     "connectedDevices": "{{count}} 个已连接设备",
-    "liveConnection": "在线连接"
+    "liveConnection": "在线连接",
+    "deviceModel": "型号"
+  },
+  "userOnline": {
+    "limitExceeded": "超出限制：当前已连接 {{count}} 台活跃设备（限制：{{limit}}）",
+    "onlineWithCount": "在线：已连接 {{count}} 台活跃设备{{limit}}",
+    "offlineNoDevices": "离线（无已连接设备）{{limit}}"
   },
   "search": "搜索",
   "status.active": "活跃",

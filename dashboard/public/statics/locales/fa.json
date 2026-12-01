@@ -1680,7 +1680,13 @@
     "connectedDevice": "دستگاه متصل",
     "connectedDeviceOne": "1 دستگاه متصل",
     "connectedDevices": "{{count}} دستگاه متصل",
-    "liveConnection": "اتصال فعال"
+    "liveConnection": "اتصال فعال",
+    "deviceModel": "مدل"
+  },
+  "userOnline": {
+    "limitExceeded": "تجاوز از حد مجاز: {{count}} دستگاه فعال متصل است (محدودیت: {{limit}})",
+    "onlineWithCount": "آنلاین: {{count}} دستگاه فعال متصل{{limit}}",
+    "offlineNoDevices": "آفلاین (هیچ دستگاهی متصل نیست){{limit}}"
   },
   "search": "جستجو",
   "status.active": "فعال",

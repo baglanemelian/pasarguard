@@ -543,7 +543,7 @@ class XRayConfig(dict):
                 return outbound
 
     def _ensure_stats_user_online(self):
-        """Ensure policy levels have statsUserOnline and stats enabled for IP tracking."""
+        """Ensure stats, statsUserOnline policies, API StatsService, and access logs are enabled."""
         if "stats" not in self or not isinstance(self.get("stats"), dict):
             self["stats"] = {}
         if "policy" not in self or not isinstance(self.get("policy"), dict):
@@ -562,6 +562,22 @@ class XRayConfig(dict):
                 lvl_val["statsUserOnline"] = True
                 lvl_val["statsUserUplink"] = True
                 lvl_val["statsUserDownlink"] = True
+
+        # Ensure log configuration does not suppress access logs needed by PasarGuardNode GetLogs
+        if "log" not in self or not isinstance(self.get("log"), dict):
+            self["log"] = {"loglevel": "warning"}
+        else:
+            log_cfg = self["log"]
+            if str(log_cfg.get("access", "")).strip().lower() == "none":
+                log_cfg.pop("access", None)
+            if not log_cfg.get("loglevel"):
+                log_cfg["loglevel"] = "warning"
+
+        # Ensure StatsService is present when an api block is configured
+        api_cfg = self.get("api")
+        if isinstance(api_cfg, dict) and isinstance(api_cfg.get("services"), list):
+            if "StatsService" not in api_cfg["services"]:
+                api_cfg["services"].append("StatsService")
 
     def to_str(self, **json_kwargs) -> str:
         """Convert the config to a JSON string."""

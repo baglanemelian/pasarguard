@@ -238,6 +238,27 @@ class NodeManager:
             if isinstance(result, Exception):
                 raise result
 
+    async def sync_user_immediately(self, user: ProtoUser) -> None:
+        """Push a single user update straight to every connected node without queue coalescing."""
+        nodes = await self._snapshot_node_items()
+        if not nodes:
+            return
+
+        async def _push(node_id: int, node: PasarGuardNode) -> None:
+            lock = self._user_sync_locks.setdefault(node_id, asyncio.Lock())
+            async with lock:
+                sync_batch = getattr(node, "_sync_batch_users", None)
+                if callable(sync_batch):
+                    try:
+                        failed = await sync_batch([user])
+                        if not failed:
+                            return
+                    except Exception as exc:
+                        self.logger.debug(f"Immediate batch sync failed on node {node_id}, queueing retry: {exc}")
+                await node.update_user(user)
+
+        await asyncio.gather(*(_push(node_id, node) for node_id, node in nodes), return_exceptions=True)
+
 
 node_manager: NodeManager = NodeManager()
 

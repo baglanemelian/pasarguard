@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app import scheduler
 from app.db import GetDB
 from app.db.models import User, UserStatus
-from app.node.sync import sever_user_connections
+from app.node.sync import is_user_enforcement_active, sever_user_connections
 from app.operation import OperatorType
 from app.operation.node import NodeOperation
 from app.utils.logger import get_logger
@@ -39,6 +39,9 @@ async def check_user_ip_limits_job():
 
             for user in users_with_limits:
                 try:
+                    if is_user_enforcement_active(user.id):
+                        continue
+
                     ip_list_all = await node_operator.get_user_ip_list_all_nodes(db=db, user_id=user.id)
                     active_ips: set[str] = set()
                     active_devices: set[str] = set()
@@ -48,7 +51,12 @@ async def check_user_ip_limits_job():
                             if node_ips and node_ips.ips:
                                 for key in node_ips.ips.keys():
                                     pure_ip = key.split(" | ")[0].strip().lower() if " | " in key else key.strip().lower()
-                                    if pure_ip and pure_ip not in server_ips and pure_ip not in loopback_ips:
+                                    if (
+                                        pure_ip
+                                        and pure_ip != "active"
+                                        and pure_ip not in server_ips
+                                        and pure_ip not in loopback_ips
+                                    ):
                                         active_ips.add(pure_ip)
                                     active_devices.add(key)
 
@@ -59,6 +67,7 @@ async def check_user_ip_limits_job():
                     if ip_count > max_allowed:
                         prev = _violations_cache.get(user.id, {})
                         streak = prev.get("streak", 0) + 1
+                        block_seconds = min(30.0, 10.0 + (streak - 1) * 5.0)
 
                         _violations_cache[user.id] = {
                             "user_id": user.id,
@@ -75,11 +84,12 @@ async def check_user_ip_limits_job():
                             f"active devices connected (Limit: {max_allowed}, Streak: {streak}). Active IPs: {sorted(list(active_ips))}"
                         )
 
-                        # Enforce limit immediately: sever excess sockets on nodes
+                        # Enforce limit immediately: sever excess sockets on nodes with escalating cooldown
                         logger.info(
-                            f"Enforcing IP limit on user '{user.username}' (count={ip_count} > limit={max_allowed}). Severing excess connections..."
+                            f"Enforcing IP limit on user '{user.username}' (count={ip_count} > limit={max_allowed}). "
+                            f"Severing excess connections for {block_seconds:.0f}s..."
                         )
-                        asyncio.create_task(sever_user_connections(user))
+                        asyncio.create_task(sever_user_connections(user, block_seconds=block_seconds))
                     else:
                         # Clear violation if back within limit
                         if user.id in _violations_cache:
@@ -102,10 +112,10 @@ if runtime_settings.role.runs_scheduler:
     scheduler.add_job(
         check_user_ip_limits_job,
         "interval",
-        seconds=5,
+        seconds=3,
         coalesce=True,
         max_instances=1,
-        start_date=now + td(seconds=5),
+        start_date=now + td(seconds=3),
         id="check_user_ip_limits",
         replace_existing=True,
     )

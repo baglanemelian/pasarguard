@@ -63,7 +63,12 @@ async def register_user_hwid(
         )
         stmt = stmt.on_conflict_do_update(
             index_elements=["user_id", "hwid"],
-            set_={"last_used_at": bindparam("last_used_at")},
+            set_={
+                "last_used_at": bindparam("last_used_at"),
+                "device_os": func.coalesce(func.nullif(bindparam("device_os"), ""), table.c.device_os),
+                "os_version": func.coalesce(func.nullif(bindparam("os_version"), ""), table.c.os_version),
+                "device_model": func.coalesce(func.nullif(bindparam("device_model"), ""), table.c.device_model),
+            },
         )
         await db.execute(stmt, [params])
     elif dialect == "mysql":
@@ -76,7 +81,12 @@ async def register_user_hwid(
             created_at=bindparam("created_at"),
             last_used_at=bindparam("last_used_at"),
         )
-        stmt = stmt.on_duplicate_key_update(last_used_at=stmt.inserted.last_used_at)
+        stmt = stmt.on_duplicate_key_update(
+            last_used_at=stmt.inserted.last_used_at,
+            device_os=func.coalesce(func.nullif(stmt.inserted.device_os, ""), table.c.device_os),
+            os_version=func.coalesce(func.nullif(stmt.inserted.os_version, ""), table.c.os_version),
+            device_model=func.coalesce(func.nullif(stmt.inserted.device_model, ""), table.c.device_model),
+        )
         await db.execute(stmt, [params])
     else:  # SQLite
         insert_stmt = (
@@ -94,11 +104,19 @@ async def register_user_hwid(
         )
         update_stmt = (
             update(table)
-            .values(last_used_at=bindparam("last_used_at"))
+            .values(
+                last_used_at=bindparam("last_used_at"),
+                device_os=func.coalesce(func.nullif(bindparam("device_os"), ""), table.c.device_os),
+                os_version=func.coalesce(func.nullif(bindparam("os_version"), ""), table.c.os_version),
+                device_model=func.coalesce(func.nullif(bindparam("device_model"), ""), table.c.device_model),
+            )
             .where(table.c.user_id == bindparam("b_user_id"), table.c.hwid == bindparam("b_hwid"))
         )
         update_params = {
             "last_used_at": now,
+            "device_os": device_os,
+            "os_version": os_version,
+            "device_model": device_model,
             "b_user_id": user_id,
             "b_hwid": hwid,
         }

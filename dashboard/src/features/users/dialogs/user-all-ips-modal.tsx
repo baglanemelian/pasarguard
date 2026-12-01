@@ -54,23 +54,33 @@ const NodeIPCard = React.memo(({ nodeId, nodeName, ips }: NodeIPCardProps) => {
         })
 
         let ip = ''
-        let device = ''
+        let deviceName = ''
+        let deviceModel = ''
+        let deviceMeta = ''
         if (rawKey.includes(' | ')) {
           const parts = rawKey.split(' | ')
           ip = parts[0].trim()
-          device = parts.slice(1).join(' | ').trim()
+          if (parts.length >= 3) {
+            deviceName = parts[1].trim()
+            deviceModel = parts[2].trim()
+            deviceMeta = parts
+              .slice(3)
+              .map(p => p.trim())
+              .filter(Boolean)
+              .join(' • ')
+          } else {
+            deviceName = parts.slice(1).join(' | ').trim()
+          }
         } else {
           const isIpLike = /^(\d{1,3}\.){3}\d{1,3}$/.test(rawKey.trim()) || /^[a-fA-F0-9:]+$/.test(rawKey.trim())
           if (isIpLike) {
             ip = rawKey.trim()
-            device = ''
           } else {
-            device = rawKey.trim()
-            ip = ''
+            deviceName = rawKey.trim()
           }
         }
 
-        return { rawKey, ip, device, timestamp: tsNum, timeString }
+        return { rawKey, ip, deviceName, deviceModel, deviceMeta, timestamp: tsNum, timeString }
       })
       .sort((a, b) => b.timestamp - a.timestamp)
   }, [ips])
@@ -102,22 +112,38 @@ const NodeIPCard = React.memo(({ nodeId, nodeName, ips }: NodeIPCardProps) => {
       <CardContent className="pt-0">
         <div className="space-y-2">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {ipEntries.map(({ rawKey, ip, device, timeString }) => (
+            {ipEntries.map(({ rawKey, ip, deviceName, deviceModel, deviceMeta, timeString }) => (
               <div
                 key={rawKey}
                 className="bg-accent/30 hover:bg-accent/60 border border-border/40 rounded-lg p-3 transition-all duration-150 flex flex-col justify-between gap-2 shadow-xs"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-col gap-1 min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-foreground truncate" title={device || t('userAllIPs.connectedDevice', { defaultValue: 'Connected Device' })}>
-                      {device ? device : (
+                  <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                    <div
+                      className="text-sm font-semibold text-foreground truncate"
+                      title={deviceName || t('userAllIPs.connectedDevice', { defaultValue: 'Connected Device' })}
+                    >
+                      {deviceName ? (
+                        deviceName
+                      ) : (
                         <span className="flex items-center gap-1.5">
                           <span>📱</span>
                           <span>{t('userAllIPs.connectedDevice', { defaultValue: 'Connected Device' })}</span>
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2">
+                    {(deviceModel || deviceMeta) && (
+                      <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 truncate">
+                        {deviceModel && (
+                          <span className="font-mono text-foreground/80" dir="ltr">
+                            {t('userAllIPs.deviceModel', { defaultValue: 'Model' })}: {deviceModel}
+                          </span>
+                        )}
+                        {deviceModel && deviceMeta && <span>•</span>}
+                        {deviceMeta && <span className="truncate">{deviceMeta}</span>}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2 pt-0.5">
                       {ip && ip !== 'Active' ? (
                         <span
                           className="font-mono text-xs text-primary/90 hover:text-primary hover:underline cursor-pointer font-medium select-all transition-colors"
@@ -250,7 +276,7 @@ export default function UserAllIPsModal({ isOpen, onOpenChange, userId, username
           if (!isOpen || query.state.error) {
             return false
           }
-          return 10000
+          return 3000
         },
       },
     }),
@@ -428,7 +454,7 @@ export default function UserAllIPsModal({ isOpen, onOpenChange, userId, username
             <span dir={dir}>
               {t('userAllIPs.autoRefresh', {
                 defaultValue: 'Auto-refresh: every {{seconds}} seconds',
-                seconds: 10,
+                seconds: 3,
               })}
             </span>
           </div>

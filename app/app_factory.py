@@ -374,6 +374,14 @@ def create_app() -> FastAPI:
 
     if runtime_settings.role.runs_node:
         from app.node import worker as node_worker  # noqa: F401
+        from app.node.live_tracker import live_ip_tracker
+
+        on_shutdown(live_ip_tracker.stop_all)
+
+    if runtime_settings.role.runs_panel or runtime_settings.role.runs_node:
+        from app.utils.device_catalog import refresh_device_catalog_background
+
+        on_startup(lambda: asyncio.create_task(refresh_device_catalog_background()))
 
     if runtime_settings.role.runs_scheduler:
         from app.nats.scheduler_rpc import start_scheduler_rpc, stop_scheduler_rpc
