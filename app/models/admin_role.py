@@ -33,7 +33,7 @@ RoleActionValue = bool | dict[str, PermissionScope | int]
 class _ResourcePermissions(BaseModel):
     """Base for all per-resource permission models. Provides dict-like .get() for the enforcement layer."""
 
-    model_config = ConfigDict(from_attributes=True, extra="forbid")
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
 
     def get(self, action: str, default: Any = None) -> RoleActionValue | None:
         """Return the permission value for an action, or default if not set."""
