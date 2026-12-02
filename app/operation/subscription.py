@@ -13,7 +13,7 @@ from app.db.crud.hwid import (
     register_user_hwid,
 )
 from app.db.crud.user import get_user_usages, user_sub_update
-from app.db.models import User
+from app.db.models import User, UserStatus
 from app.models.admin import AdminDetails
 from app.models.settings import Application, ConfigFormat, HWIDSettings, SubRule, Subscription as SubSettings
 from app.models.stats import UserUsageStatsList
@@ -308,10 +308,11 @@ class SubscriptionOperation(BaseOperation):
         randomize_order = sub_settings.randomize_order
 
         # External Upstream Subscription mode: serve live nodes fetched from configured upstream URL
+        status_val = getattr(user.status, "value", user.status)
         if (
             sub_settings.external_sub_enabled
             and sub_settings.external_sub_url
-            and user.status in (UserStatus.active, UserStatus.on_hold)
+            and status_val in (UserStatus.active.value, UserStatus.on_hold.value, UserStatus.active, UserStatus.on_hold)
         ):
             from app.subscription.upstream import build_upstream_subscription
 

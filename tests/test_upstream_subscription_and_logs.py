@@ -6,7 +6,10 @@ import pytest
 import yaml
 
 from app.db.crud.user import clear_user_sub_updates
+from app.db.models import UserStatus
 from app.models.settings import ConfigFormat, SubRule, Subscription
+from app.operation import OperatorType
+from app.operation.subscription import SubscriptionOperation
 from app.subscription.upstream import (
     build_upstream_subscription,
     clear_upstream_cache,
@@ -106,3 +109,27 @@ async def test_clear_user_sub_updates():
     assert deleted == 6
     mock_flush.assert_awaited_once()
     mock_db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_subscription_operation_fetch_config_uses_upstream():
+    op = SubscriptionOperation(operator_type=OperatorType.API)
+    fake_sub_settings = Subscription(
+        rules=[SubRule(pattern=".*", target=ConfigFormat.links_base64)],
+        external_sub_enabled=True,
+        external_sub_url="https://example.com/sub/token",
+        external_sub_hwid="hwid-abc",
+    )
+    active_user = SimpleNamespace(id=1, status=UserStatus.active)
+
+    with (
+        patch("app.operation.subscription.subscription_settings", AsyncMock(return_value=fake_sub_settings)),
+        patch(
+            "app.subscription.upstream.fetch_upstream_raw",
+            AsyncMock(return_value="hysteria2://pw@46.8.230.6:191?sni=test.local#Zurich\n"),
+        ),
+    ):
+        content, media_type = await op.fetch_config(active_user, ConfigFormat.links_base64)
+        assert media_type == "text/plain"
+        assert base64.b64decode(content).decode("utf-8") == "hysteria2://pw@46.8.230.6:191?sni=test.local#Zurich"
+
