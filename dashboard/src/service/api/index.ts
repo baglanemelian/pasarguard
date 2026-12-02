@@ -2428,6 +2428,10 @@ export interface UserSubscriptionUpdateSchema {
   user_agent: string;
   ip?: string | null;
   hwid?: string | null;
+  device_name?: string | null;
+  device_model?: string | null;
+  device_os?: string | null;
+  os_version?: string | null;
 }
 
 export interface UserSubscriptionUpdateList {

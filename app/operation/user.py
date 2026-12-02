@@ -21,7 +21,7 @@ from app.db.crud.bulk import (
     update_users_expire,
     update_users_proxy_settings,
 )
-from app.db.crud.hwid import get_user_hwid_count
+from app.db.crud.hwid import get_user_hwid_count, get_user_hwids
 from app.db.crud.user import (
     build_revoked_proxy_settings,
     bulk_reset_user_data_usage,
@@ -1956,8 +1956,44 @@ class UserOperation(BaseOperation):
     async def _get_users_sub_update_list(
         self, db: AsyncSession, db_user: User, offset: int = 0, limit: int = 10
     ) -> UserSubscriptionUpdateList:
+        from app.models.user import UserSubscriptionUpdateSchema
+        from app.utils.device import parse_device_details
+
         user_sub_data, count = await get_users_sub_update_list(db, user_id=db_user.id, offset=offset, limit=limit)
-        return UserSubscriptionUpdateList(updates=user_sub_data, count=count)
+        hwids = await get_user_hwids(db, db_user.id)
+        hwid_map = {h.hwid: h for h in hwids if h.hwid}
+
+        enriched: list[UserSubscriptionUpdateSchema] = []
+        for row in user_sub_data:
+            hw = hwid_map.get(row.hwid) if row.hwid else None
+            details = parse_device_details(
+                user_agent=row.user_agent,
+                hwid=row.hwid,
+                device_os=hw.device_os if hw else None,
+                os_version=hw.os_version if hw else None,
+                device_model=hw.device_model if hw else None,
+            )
+            raw_model = (hw.device_model or "").strip() if hw else details.get("raw_model", "")
+            marketing_name = details.get("marketing_name", "")
+            # Only surface device_name when we actually identified a concrete device/model
+            device_name = (
+                marketing_name
+                if (raw_model or (marketing_name and not marketing_name.endswith("Device") and marketing_name != "Connected Device"))
+                else None
+            )
+            enriched.append(
+                UserSubscriptionUpdateSchema(
+                    created_at=row.created_at,
+                    user_agent=row.user_agent,
+                    ip=row.ip,
+                    hwid=row.hwid,
+                    device_name=device_name,
+                    device_model=raw_model or None,
+                    device_os=(hw.device_os if hw and hw.device_os else None),
+                    os_version=(hw.os_version if hw and hw.os_version else None),
+                )
+            )
+        return UserSubscriptionUpdateList(updates=enriched, count=count)
 
     async def get_users_sub_update_list(
         self, db: AsyncSession, username: str, admin: AdminDetails, offset: int = 0, limit: int = 10

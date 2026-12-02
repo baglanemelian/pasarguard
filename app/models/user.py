@@ -315,6 +315,10 @@ class UserSubscriptionUpdateSchema(BaseModel):
     user_agent: str
     ip: str | None = Field(default=None)
     hwid: str | None = Field(default=None)
+    device_name: str | None = Field(default=None)
+    device_model: str | None = Field(default=None)
+    device_os: str | None = Field(default=None)
+    os_version: str | None = Field(default=None)
 
     model_config = ConfigDict(from_attributes=True)
 

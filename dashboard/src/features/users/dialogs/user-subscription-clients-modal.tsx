@@ -335,32 +335,42 @@ export const UserSubscriptionClientsModal: FC<UserSubscriptionClientsModalProps>
 
     const timeAgo = timestamp ? formatTimeAgo(timestamp, t) : null
 
-    // Extract version and OS from user agent
+    // Extract version and OS from user agent or HWID metadata
     const version = detectVersion(update.user_agent)
-    const os = detectOS(update.user_agent, clientInfo)
+    const detectedOs = update.device_os?.trim() || detectOS(update.user_agent, clientInfo)
+    const osLabel = update.os_version?.trim() && !detectedOs.toLowerCase().includes(update.os_version.trim().toLowerCase()) ? `${detectedOs} ${update.os_version.trim()}` : detectedOs
+    const deviceName = update.device_name?.trim() || ''
+    const deviceModel = update.device_model?.trim() || ''
     const ipAddress = update.ip?.trim()
     const hwid = update.hwid?.trim()
 
     return (
       <div key={index} className="bg-card hover:bg-accent/50 rounded-lg border p-4 transition-colors" dir={dir}>
-        <div className={`mb-3 flex items-start justify-between ${dir === 'rtl' ? 'flex-row-reverse' : 'flex-row'}`}>
-          <div className={`flex items-center gap-2 ${dir === 'rtl' ? 'flex-row-reverse' : 'flex-row'}`}>
+        <div className={`mb-2 flex items-start justify-between gap-2 ${dir === 'rtl' ? 'flex-row-reverse' : 'flex-row'}`}>
+          <div className={`flex min-w-0 items-center gap-2 ${dir === 'rtl' ? 'flex-row-reverse' : 'flex-row'}`}>
             <ClientIcon className="text-muted-foreground h-5 w-5 flex-shrink-0" />
-            <span className="text-sm font-medium" dir="ltr">
-              {formattedClient}
-            </span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold" dir="ltr">
+                {deviceName || formattedClient}
+              </div>
+              {deviceName && (
+                <div className="text-muted-foreground truncate text-xs" dir="ltr">
+                  {deviceModel && deviceModel.toLowerCase() !== deviceName.toLowerCase() ? `${deviceModel} • ${formattedClient}` : formattedClient}
+                </div>
+              )}
+            </div>
           </div>
           <span dir={dir} className="text-muted-foreground text-xs whitespace-nowrap">
             {timeAgo || t('subscriptionClients.unknown', { defaultValue: 'Unknown' })}
           </span>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Badge variant="secondary" className="bg-orange-500 text-xs text-white hover:bg-orange-600">
             v{version}
           </Badge>
-          <Badge variant="secondary" className={`text-xs text-white ${getOSBadgeColor(os)}`}>
-            {os}
+          <Badge variant="secondary" className={`text-xs text-white ${getOSBadgeColor(detectedOs)}`}>
+            {osLabel}
           </Badge>
         </div>
 
