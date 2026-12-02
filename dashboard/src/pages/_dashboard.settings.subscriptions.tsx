@@ -2,6 +2,7 @@ import { buildDefaultApplications } from '@/features/subscriptions/components/de
 import { SubscriptionApplicationSheet } from '@/features/subscriptions/components/subscription-application-sheet'
 import { SubscriptionApplicationsSection } from '@/features/subscriptions/components/subscription-applications-section'
 import { SubscriptionCustomVariablesSection } from '@/features/subscriptions/components/subscription-custom-variables-section'
+import { SubscriptionExternalSubSection } from '@/features/subscriptions/components/subscription-external-sub-section'
 import { SubscriptionFormActions } from '@/features/subscriptions/components/subscription-form-actions'
 import { SubscriptionGeneralSettingsSection } from '@/features/subscriptions/components/subscription-general-settings-section'
 import { SubscriptionManualFormatsSection } from '@/features/subscriptions/components/subscription-manual-formats-section'
@@ -38,6 +39,9 @@ export default function SubscriptionSettings() {
       allow_browser_config: true,
       disable_sub_template: false,
       randomize_order: false,
+      external_sub_enabled: false,
+      external_sub_url: '',
+      external_sub_hwid: '',
       custom_variables: [],
       response_headers: {},
       rules: [],
@@ -122,6 +126,9 @@ export default function SubscriptionSettings() {
         allow_browser_config: subscriptionData.allow_browser_config ?? true,
         disable_sub_template: subscriptionData.disable_sub_template ?? false,
         randomize_order: subscriptionData.randomize_order ?? false,
+        external_sub_enabled: subscriptionData.external_sub_enabled ?? false,
+        external_sub_url: subscriptionData.external_sub_url || '',
+        external_sub_hwid: subscriptionData.external_sub_hwid || '',
         custom_variables: subscriptionData.custom_variables || [],
         response_headers: Object.fromEntries(Object.entries(subscriptionData.response_headers || {}).map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)])),
         rules:
@@ -204,6 +211,9 @@ export default function SubscriptionSettings() {
           profile_title: data.profile_title?.trim() || undefined,
           announce: data.announce?.trim() || undefined,
           announce_url: data.announce_url?.trim() || undefined,
+          external_sub_enabled: Boolean(data.external_sub_enabled),
+          external_sub_url: data.external_sub_url?.trim() || undefined,
+          external_sub_hwid: data.external_sub_hwid?.trim() || undefined,
           custom_variables: processedCustomVariables,
           response_headers: processedResponseHeaders,
           rules: processedRules,
@@ -281,6 +291,9 @@ export default function SubscriptionSettings() {
         allow_browser_config: subscriptionData.allow_browser_config ?? true,
         disable_sub_template: subscriptionData.disable_sub_template ?? false,
         randomize_order: subscriptionData.randomize_order ?? false,
+        external_sub_enabled: subscriptionData.external_sub_enabled ?? false,
+        external_sub_url: subscriptionData.external_sub_url || '',
+        external_sub_hwid: subscriptionData.external_sub_hwid || '',
         custom_variables: subscriptionData.custom_variables || [],
         response_headers: Object.fromEntries(Object.entries(subscriptionData.response_headers || {}).map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)])),
         rules:
@@ -358,6 +371,10 @@ export default function SubscriptionSettings() {
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-6 p-4 sm:space-y-8 sm:py-6 lg:space-y-10 lg:py-8">
           <SubscriptionGeneralSettingsSection form={form} />
+
+          <Separator className="my-3" />
+
+          <SubscriptionExternalSubSection form={form} />
 
           <Separator className="my-3" />
 

@@ -76,6 +76,14 @@ async def refresh_caches() -> None:
     await subscription_settings.cache.clear()
     await hwid_settings.cache.clear()
     await general_settings.cache.clear()
+    try:
+        from app.subscription.config_cache import clear_sub_config_cache
+        from app.subscription.upstream import clear_upstream_cache
+
+        clear_sub_config_cache()
+        clear_upstream_cache()
+    except Exception:
+        pass
 
 
 async def handle_settings_message(_: dict):

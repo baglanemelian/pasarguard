@@ -4,11 +4,13 @@ import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { CopyButton } from '@/components/common/copy-button'
 import { useGetUserSubUpdateListById, UserSubscriptionUpdateSchema } from '@/service/api'
+import { fetcher } from '@/service/http'
 import { parseUserAgent, formatClientInfo } from '@/utils/userAgentParser'
 import { dateUtils } from '@/utils/dateFormatter'
-import { Monitor, Smartphone, Globe, HelpCircle, Users, ChevronLeft, ChevronRight, Tv, Network, Fingerprint } from 'lucide-react'
+import { Monitor, Smartphone, Globe, HelpCircle, Users, ChevronLeft, ChevronRight, Tv, Network, Fingerprint, Trash2 } from 'lucide-react'
 import { FC, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import dayjs from '@/lib/dayjs'
 import useDirDetection from '@/hooks/use-dir-detection'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -273,6 +275,7 @@ export const UserSubscriptionClientsModal: FC<UserSubscriptionClientsModalProps>
   const { t } = useTranslation()
   const dir = useDirDetection()
   const [currentPage, setCurrentPage] = useState(0)
+  const [isClearing, setIsClearing] = useState(false)
   const itemsPerPage = 20
 
   useEffect(() => {
@@ -288,6 +291,7 @@ export const UserSubscriptionClientsModal: FC<UserSubscriptionClientsModalProps>
     data: subUpdateList,
     isLoading,
     error,
+    refetch,
   } = useGetUserSubUpdateListById(
     userId,
     { offset: currentPage * itemsPerPage, limit: itemsPerPage },
@@ -297,6 +301,21 @@ export const UserSubscriptionClientsModal: FC<UserSubscriptionClientsModalProps>
       },
     },
   )
+
+  const handleClearLogs = async () => {
+    if (!userId || isClearing) return
+    setIsClearing(true)
+    try {
+      await fetcher(`/api/user/by-id/${userId}/sub_update`, { method: 'DELETE' })
+      setCurrentPage(0)
+      await refetch()
+      toast.success(t('subscriptionClients.logsCleared', { defaultValue: 'Old subscription client logs cleared' }))
+    } catch {
+      toast.error(t('subscriptionClients.clearFailed', { defaultValue: 'Failed to clear subscription client logs' }))
+    } finally {
+      setIsClearing(false)
+    }
+  }
 
   const renderClientCard = (update: UserSubscriptionUpdateSchema, index: number) => {
     const clientInfo = parseUserAgent(update.user_agent)
@@ -497,6 +516,18 @@ export const UserSubscriptionClientsModal: FC<UserSubscriptionClientsModalProps>
                   })}
                 </span>
                 <div className={`flex items-center gap-2 ${dir === 'rtl' ? 'flex-row-reverse' : 'flex-row'}`}>
+                  {subUpdateList.count > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleClearLogs}
+                      disabled={isClearing}
+                      className="text-destructive hover:text-destructive h-7 px-2.5 text-xs"
+                    >
+                      <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                      {t('subscriptionClients.clearLogs', { defaultValue: 'Clear Logs' })}
+                    </Button>
+                  )}
                   {totalPages > 1 && (
                     <span className="text-muted-foreground text-xs" dir="ltr">
                       {currentPage + 1} / {totalPages}

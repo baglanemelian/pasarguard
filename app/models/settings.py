@@ -322,6 +322,29 @@ class Subscription(BaseModel):
     disable_sub_template: bool = Field(default=False)
     randomize_order: bool = Field(default=False)
     custom_variables: list[CustomVariable] = Field(default_factory=list)
+    external_sub_enabled: bool = Field(default=False)
+    external_sub_url: str | None = Field(default=None)
+    external_sub_hwid: str | None = Field(default=None)
+
+    @field_validator("external_sub_url", mode="before")
+    @classmethod
+    def validate_external_sub_url(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        text = str(value).strip()
+        if not text:
+            return None
+        if not text.startswith(("http://", "https://")):
+            raise ValueError("External subscription URL must start with http:// or https://")
+        return text
+
+    @field_validator("external_sub_hwid", mode="before")
+    @classmethod
+    def validate_external_sub_hwid(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
 
     @field_validator("custom_variables")
     @classmethod

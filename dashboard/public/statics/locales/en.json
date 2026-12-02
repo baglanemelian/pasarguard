@@ -386,7 +386,18 @@
         }
       },
       "resetToDefault": "Reset to Default",
-      "resetToDefaultSuccess": "Subscription rules reset to default"
+      "resetToDefaultSuccess": "Subscription rules reset to default",
+      "externalSub": {
+        "title": "External Upstream Subscription (HWID)",
+        "description": "Automatically fetch live proxy configs from an external upstream subscription URL (with x-hwid header support) whenever users create or refresh their subscription.",
+        "enableLabel": "Enable External Upstream Subscription",
+        "enableDescription": "Serve only live nodes pulled from the external subscription URL instead of local nodes.",
+        "urlLabel": "Upstream Subscription URL",
+        "urlPlaceholder": "https://example.com/sub/...",
+        "hwidLabel": "Custom x-hwid Header (Optional)",
+        "hwidPlaceholder": "Leave empty to use an automatic stable HWID",
+        "hwidHint": "Sent as the x-hwid header when fetching HWID-protected upstream subscriptions."
+      }
     },
     "hwid": {
       "title": "HWID",
@@ -1824,7 +1835,10 @@
     "error": "Failed to load subscription clients",
     "ipAddress": "IP Address",
     "copyIp": "Click to copy IP address",
-    "ipCopied": "IP address copied to clipboard"
+    "ipCopied": "IP address copied to clipboard",
+    "clearLogs": "Clear Logs",
+    "logsCleared": "Old subscription client logs cleared",
+    "clearFailed": "Failed to clear subscription client logs"
   },
   "userAllIPs": {
     "title": "IP Addresses - {{username}}",

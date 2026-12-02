@@ -1,3 +1,5 @@
+from datetime import UTC, datetime as dt, timedelta as td
+
 from sqlalchemy import delete, func, select
 
 from app import scheduler
@@ -9,13 +11,22 @@ from config import job_settings, runtime_settings, subscription_env_settings
 
 logger = get_logger("jobs")
 
+SUB_UPDATE_MAX_AGE_DAYS = 7
+
 
 async def cleanup_user_subscription_updates():
-    """Clean up excess user subscription updates."""
+    """Clean up stale (>7 days) and excess user subscription updates."""
 
     await flush_user_sub_updates()
 
     async with GetDB() as db:
+        cutoff = dt.now(UTC) - td(days=SUB_UPDATE_MAX_AGE_DAYS)
+        age_res = await db.execute(
+            delete(UserSubscriptionUpdate).where(UserSubscriptionUpdate.created_at < cutoff)
+        )
+        if age_res.rowcount:
+            logger.info(f"Cleaned up {age_res.rowcount} subscription updates older than {SUB_UPDATE_MAX_AGE_DAYS} days")
+
         # First query: Find users that have more than the limit
         users_with_excess = await db.execute(
             select(UserSubscriptionUpdate.user_id)
@@ -25,7 +36,8 @@ async def cleanup_user_subscription_updates():
         user_ids = [row.user_id for row in users_with_excess]
 
         if not user_ids:
-            logger.info("No users with excess subscription updates")
+            if age_res.rowcount:
+                await db.commit()
             return
 
         dialect = db.bind.dialect.name

@@ -27,6 +27,7 @@ from app.db.crud.user import (
     bulk_reset_user_data_usage,
     bulk_revoke_user_sub,
     bulk_set_owner,
+    clear_user_sub_updates,
     create_user,
     create_users_bulk,
     get_all_users_usages,
@@ -1975,6 +1976,13 @@ class UserOperation(BaseOperation):
     ) -> UserSubscriptionUpdateList:
         db_user = await self.get_validated_user_by_id(db, user_id, admin)
         return await self._get_users_sub_update_list(db, db_user, offset, limit)
+
+    async def clear_user_sub_updates_by_id(
+        self, db: AsyncSession, user_id: int, admin: AdminDetails
+    ) -> dict[str, int]:
+        db_user = await self.get_validated_user_by_id(db, user_id, admin)
+        deleted = await clear_user_sub_updates(db, user_id=db_user.id)
+        return {"deleted": deleted}
 
     async def get_users_sub_update_chart(
         self,

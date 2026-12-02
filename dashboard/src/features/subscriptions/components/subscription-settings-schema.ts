@@ -106,6 +106,9 @@ export const subscriptionSchema = z.object({
   allow_browser_config: z.boolean().optional(),
   disable_sub_template: z.boolean().optional(),
   randomize_order: z.boolean().optional(),
+  external_sub_enabled: z.boolean().optional(),
+  external_sub_url: z.string().url('Please enter a valid URL').optional().or(z.literal('')),
+  external_sub_hwid: z.string().max(256).optional().or(z.literal('')),
   custom_variables: customVariablesSchema,
   response_headers: z.record(z.string()).optional(),
   rules: z.array(

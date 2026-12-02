@@ -368,7 +368,18 @@
         }
       },
       "resetToDefault": "重置为默认",
-      "resetToDefaultSuccess": "订阅规则已重置为默认"
+      "resetToDefaultSuccess": "订阅规则已重置为默认",
+      "externalSub": {
+        "title": "外部上游订阅 (HWID)",
+        "description": "在用户创建或刷新订阅时，自动从外部上游订阅链接拉取最新节点（支持 x-hwid 请求头）。",
+        "enableLabel": "启用外部上游订阅",
+        "enableDescription": "仅返回从外部订阅拉取的节点，替代本地节点。",
+        "urlLabel": "上游订阅链接",
+        "urlPlaceholder": "https://example.com/sub/...",
+        "hwidLabel": "自定义 x-hwid 请求头（可选）",
+        "hwidPlaceholder": "留空则自动使用稳定的面板 HWID",
+        "hwidHint": "请求需要 HWID 验证的上游订阅时作为 x-hwid 请求头发送。"
+      }
     },
     "hwid": {
       "title": "硬件 ID",
@@ -1804,7 +1815,10 @@
     "error": "加载订阅客户端失败",
     "ipAddress": "IP 地址",
     "copyIp": "点击复制 IP 地址",
-    "ipCopied": "IP 地址已复制到剪贴板"
+    "ipCopied": "IP 地址已复制到剪贴板",
+    "clearLogs": "清除日志",
+    "logsCleared": "旧的订阅客户端日志已清除",
+    "clearFailed": "清除订阅客户端日志失败"
   },
   "userAllIPs": {
     "title": "IP 地址 - {{username}}",

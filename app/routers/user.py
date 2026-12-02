@@ -506,6 +506,22 @@ async def get_user_sub_update_list_by_id(
     )
 
 
+@router.delete(
+    "/by-id/{user_id}/sub_update",
+    responses={403: responses._403, 404: responses._404},
+)
+async def clear_user_sub_updates_by_id(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: AdminDetails = Depends(require_permission("users", "update")),
+):
+    return await user_operator.clear_user_sub_updates_by_id(
+        db,
+        user_id=user_id,
+        admin=admin,
+    )
+
+
 @router.get(
     "s", response_model=UsersResponse, responses={400: responses._400, 403: responses._403, 404: responses._404}
 )

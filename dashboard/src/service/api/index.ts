@@ -2165,6 +2165,9 @@ export interface Subscription {
   disable_sub_template?: boolean;
   randomize_order?: boolean;
   custom_variables?: CustomVariable[];
+  external_sub_enabled?: boolean;
+  external_sub_url?: string | null;
+  external_sub_hwid?: string | null;
 }
 
 export interface SettingsSchema {

@@ -1419,6 +1419,14 @@ async def get_users_sub_update_list(
     return result, count
 
 
+async def clear_user_sub_updates(db: AsyncSession, user_id: int) -> int:
+    """Flush buffered subscription updates and delete all subscription client logs for a user."""
+    await flush_user_sub_updates()
+    result = await db.execute(delete(UserSubscriptionUpdate).where(UserSubscriptionUpdate.user_id == user_id))
+    await db.commit()
+    return int(result.rowcount or 0)
+
+
 def _subscription_update_from_clause(
     user_id: int | None = None,
     admin_id: int | None = None,

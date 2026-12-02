@@ -307,6 +307,28 @@ class SubscriptionOperation(BaseOperation):
         sub_settings = await subscription_settings()
         randomize_order = sub_settings.randomize_order
 
+        # External Upstream Subscription mode: serve live nodes fetched from configured upstream URL
+        if (
+            sub_settings.external_sub_enabled
+            and sub_settings.external_sub_url
+            and user.status in (UserStatus.active, UserStatus.on_hold)
+        ):
+            from app.subscription.upstream import build_upstream_subscription
+
+            cfg_format = config.get("config_format", "")
+            as_b64 = bool(config.get("as_base64", False))
+            content = await build_upstream_subscription(
+                url=sub_settings.external_sub_url,
+                hwid=sub_settings.external_sub_hwid,
+                config_format=cfg_format,
+                as_base64=as_b64,
+                randomize_order=randomize_order,
+            )
+            media_type = config["media_type"]
+            if cfg_format not in ("clash", "clash_meta", "links"):
+                media_type = "text/plain"
+            return content, media_type
+
         # Generate subscription content
         return (
             await generate_subscription(
