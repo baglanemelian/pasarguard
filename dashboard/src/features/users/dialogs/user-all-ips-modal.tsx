@@ -276,7 +276,7 @@ export default function UserAllIPsModal({ isOpen, onOpenChange, userId, username
           if (!isOpen || query.state.error) {
             return false
           }
-          return 3000
+          return 1000
         },
       },
     }),
@@ -453,8 +453,8 @@ export default function UserAllIPsModal({ isOpen, onOpenChange, userId, username
             <Network className="inline h-3 w-3" />
             <span dir={dir}>
               {t('userAllIPs.autoRefresh', {
-                defaultValue: 'Auto-refresh: every {{seconds}} seconds',
-                seconds: 3,
+                defaultValue: 'Auto-refresh: every {{seconds}} second',
+                seconds: 1,
               })}
             </span>
           </div>

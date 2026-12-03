@@ -3,6 +3,7 @@ from aiocache import cached
 from app.db import GetDB
 from app.db.crud.settings import get_settings
 from app.models import settings
+from app.subscription.config_cache import clear_sub_config_cache
 
 
 @cached()
@@ -68,6 +69,16 @@ async def general_settings() -> settings.General:
     return validated_settings
 
 
+@cached()
+async def cleanup_settings() -> settings.CleanupSettings:
+    """Return the validated cleanup settings from persistent storage."""
+    async with GetDB() as db:
+        db_settings = await get_settings(db)
+
+    validated_settings = settings.CleanupSettings.model_validate(db_settings.cleanup or {})
+    return validated_settings
+
+
 async def refresh_caches() -> None:
     await telegram_settings.cache.clear()
     await webhook_settings.cache.clear()
@@ -76,11 +87,11 @@ async def refresh_caches() -> None:
     await subscription_settings.cache.clear()
     await hwid_settings.cache.clear()
     await general_settings.cache.clear()
+    await cleanup_settings.cache.clear()
+    clear_sub_config_cache()
     try:
-        from app.subscription.config_cache import clear_sub_config_cache
         from app.subscription.upstream import clear_upstream_cache
 
-        clear_sub_config_cache()
         clear_upstream_cache()
     except Exception:
         pass
