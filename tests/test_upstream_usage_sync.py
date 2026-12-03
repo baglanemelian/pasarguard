@@ -13,7 +13,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.db.base import Base
 from app.db.crud.user import create_user, modify_user
 from app.db.models import Admin, User, UserHWID, UserStatus, UserSubscriptionUpdate
-from app.jobs.sync_upstream_usage import reset_upstream_sync_state, sync_upstream_usage_once
+from app.jobs.sync_upstream_usage import (
+    EXTERNAL_ONLINE_TTL_SECONDS,
+    UPSTREAM_FETCH_TIMEOUT_SECONDS,
+    UPSTREAM_ONLINE_FRESHNESS_SECONDS,
+    UPSTREAM_SYNC_INTERVAL_SECONDS,
+    reset_upstream_sync_state,
+    sync_upstream_usage_once,
+)
 from app.models.settings import ConfigFormat, SubRule, Subscription
 from app.models.user import UserCreate, UserModify, UserResponse, UsersResponseWithInbounds
 from app.node.live_tracker import NodeLiveIPTracker, live_ip_tracker
@@ -454,20 +461,27 @@ async def test_sync_upstream_usage_baseline_delta_isolation_limit_reset_and_live
 
 
 def test_live_ip_tracker_external_online_ttl_expiry():
-    tracker = NodeLiveIPTracker(ttl_seconds=30.0)
+    tracker = NodeLiveIPTracker()
+    assert tracker.ttl_seconds == 10.0
+    assert live_ip_tracker.ttl_seconds == 10.0
     tracker.record_external_online(77, "177.202.69.101", ttl_seconds=90.0, now=1000.0)
     assert tracker.get_user_ips(77, now=1050.0) == {"177.202.69.101": 1000}
     assert tracker.get_user_ips(77, now=1091.0) == {}
 
-    # replace=True removes previous ghost IP when switching devices/IPs
+    # replace=True removes previous ghost IP when switching devices/IPs and expires after default 10s TTL
     tracker.record_external_online(77, "80.47.224.193", now=2000.0, replace=True)
     tracker.record_external_online(77, "185.194.37.96", now=2010.0, replace=True)
     assert tracker.get_user_ips(77, now=2015.0) == {"185.194.37.96": 2010}
-    assert tracker.get_user_ips(77, now=2046.0) == {}
+    assert tracker.get_user_ips(77, now=2021.0) == {}
 
 
 @pytest.mark.asyncio
 async def test_sync_upstream_usage_clears_stale_and_replaces_switched_ip():
+    assert UPSTREAM_SYNC_INTERVAL_SECONDS == 3.0
+    assert UPSTREAM_ONLINE_FRESHNESS_SECONDS == 15.0
+    assert EXTERNAL_ONLINE_TTL_SECONDS == 10.0
+    assert UPSTREAM_FETCH_TIMEOUT_SECONDS == 5.0
+
     reset_upstream_sync_state()
     live_ip_tracker._external_active.clear()
 
@@ -503,9 +517,11 @@ async def test_sync_upstream_usage_clears_stale_and_replaces_switched_ip():
     sub_settings = Subscription(rules=[SubRule(pattern=".*", target=ConfigFormat.links_base64)])
 
     # Tick 1: online on phone IP 80.47.224.193
-    tick_data = {"used_traffic": 1000, "online_at": dt.now(UTC) - td(seconds=10), "status": "active"}
+    tick_data = {"used_traffic": 1000, "online_at": dt.now(UTC) - td(seconds=5), "status": "active"}
+    seen_timeouts: list[float] = []
 
     async def _mock_fetch(url: str, hwid: str | None = None, timeout_seconds: float = 12.0):
+        seen_timeouts.append(timeout_seconds)
         return dict(tick_data)
 
     with (
@@ -515,6 +531,7 @@ async def test_sync_upstream_usage_clears_stale_and_replaces_switched_ip():
         patch("app.jobs.sync_upstream_usage.fetch_upstream_info", side_effect=_mock_fetch),
     ):
         await sync_upstream_usage_once()
+        assert seen_timeouts == [5.0]
         assert list(live_ip_tracker.get_user_ips(uid).keys()) == ["80.47.224.193"]
 
         # User switches to PC IP 185.194.37.96 -> old phone IP must be replaced, not kept
@@ -528,8 +545,8 @@ async def test_sync_upstream_usage_clears_stale_and_replaces_switched_ip():
         await sync_upstream_usage_once()
         assert list(live_ip_tracker.get_user_ips(uid).keys()) == ["185.194.37.96"]
 
-        # Upstream online_at becomes stale (>45s) and delta == 0 -> immediately cleared to {}
-        tick_data["online_at"] = dt.now(UTC) - td(seconds=60)
+        # Upstream online_at becomes stale (>15s) and delta == 0 -> immediately cleared to {}
+        tick_data["online_at"] = dt.now(UTC) - td(seconds=20)
         await sync_upstream_usage_once()
         assert live_ip_tracker.get_user_ips(uid) == {}
 

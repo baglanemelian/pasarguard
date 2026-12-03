@@ -16,9 +16,10 @@ from app.utils.logger import get_logger
 
 logger = get_logger("sync-upstream-usage")
 
-UPSTREAM_SYNC_INTERVAL_SECONDS = 15.0
-UPSTREAM_ONLINE_FRESHNESS_SECONDS = 45.0
-EXTERNAL_ONLINE_TTL_SECONDS = 35.0
+UPSTREAM_SYNC_INTERVAL_SECONDS = 3.0
+UPSTREAM_ONLINE_FRESHNESS_SECONDS = 15.0
+EXTERNAL_ONLINE_TTL_SECONDS = 10.0
+UPSTREAM_FETCH_TIMEOUT_SECONDS = 5.0
 RECENT_ACTIVITY_WINDOW = td(hours=24)
 
 _UPSTREAM_BASELINES: dict[tuple[str, str], int] = {}
@@ -150,7 +151,11 @@ async def sync_upstream_usage_once() -> None:
 
         for key, target_users in groups_by_key.items():
             url, hwid = key
-            info = await fetch_upstream_info(url=url, hwid=hwid)
+            info = await fetch_upstream_info(
+                url=url,
+                hwid=hwid,
+                timeout_seconds=UPSTREAM_FETCH_TIMEOUT_SECONDS,
+            )
             if info is None:
                 continue
 

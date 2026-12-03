@@ -61,7 +61,7 @@ def normalize_client_ip(raw_ip: str | None, server_ips: set[str] | None = None) 
 class NodeLiveIPTracker:
     """Tracks real-time per-node, per-user client IPs from Xray node log streams."""
 
-    def __init__(self, ttl_seconds: float = 30.0):
+    def __init__(self, ttl_seconds: float = 10.0):
         self.ttl_seconds = ttl_seconds
         self._active: dict[tuple[int, str], dict[str, float]] = {}
         self._external_active: dict[int, dict[str, tuple[float, float]]] = {}
@@ -93,7 +93,7 @@ class NodeLiveIPTracker:
         self,
         user_id: int,
         ip: str | None = None,
-        ttl_seconds: float = 35.0,
+        ttl_seconds: float = 10.0,
         now: float | None = None,
         replace: bool = False,
     ) -> str:
@@ -251,4 +251,4 @@ class NodeLiveIPTracker:
             return
 
 
-live_ip_tracker = NodeLiveIPTracker(ttl_seconds=30.0)
+live_ip_tracker = NodeLiveIPTracker(ttl_seconds=10.0)
