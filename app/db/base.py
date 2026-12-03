@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import MetaData, event
+from sqlalchemy import MetaData, event, inspect, text
 from sqlalchemy.ext.asyncio import AsyncAttrs, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, MappedAsDataclass
 
@@ -101,3 +101,19 @@ class GetDB:  # Context Manager
 async def get_db():  # Dependency
     async with GetDB() as db:
         yield db
+
+
+async def ensure_user_external_sub_columns() -> None:
+    """Idempotently ensure external_sub_url and external_sub_hwid exist on users."""
+    async with engine.begin() as conn:
+        def _check_and_alter(sync_conn) -> None:
+            inspector = inspect(sync_conn)
+            if not inspector.has_table("users"):
+                return
+            existing_cols = {col["name"] for col in inspector.get_columns("users")}
+            if "external_sub_url" not in existing_cols:
+                sync_conn.execute(text("ALTER TABLE users ADD COLUMN external_sub_url VARCHAR(2048)"))
+            if "external_sub_hwid" not in existing_cols:
+                sync_conn.execute(text("ALTER TABLE users ADD COLUMN external_sub_hwid VARCHAR(256)"))
+
+        await conn.run_sync(_check_and_alter)

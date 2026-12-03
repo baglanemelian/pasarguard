@@ -2192,6 +2192,8 @@ export interface SubscriptionUserResponse {
   group_ids?: number[] | null;
   hwid_limit?: number | null;
   next_plan?: NextPlanModel | null;
+  external_sub_url?: string | null;
+  external_sub_hwid?: string | null;
   id: number;
   username: string;
   status: UserStatus;
@@ -2302,6 +2304,8 @@ export interface UserCreate {
   auto_delete_in_days?: number | null;
   hwid_limit?: number | null;
   next_plan?: NextPlanModel | null;
+  external_sub_url?: string | null;
+  external_sub_hwid?: string | null;
   username: string;
   status?: UserStatus | null;
 }
@@ -2353,6 +2357,8 @@ export interface UserModify {
   auto_delete_in_days?: number | null;
   hwid_limit?: number | null;
   next_plan?: NextPlanModel | null;
+  external_sub_url?: string | null;
+  external_sub_hwid?: string | null;
   status?: UserStatus | null;
 }
 
@@ -2370,6 +2376,8 @@ export interface UserResponse {
   auto_delete_in_days?: number | null;
   hwid_limit?: number | null;
   next_plan?: NextPlanModel | null;
+  external_sub_url?: string | null;
+  external_sub_hwid?: string | null;
   id: number;
   username: string;
   status: UserStatus;

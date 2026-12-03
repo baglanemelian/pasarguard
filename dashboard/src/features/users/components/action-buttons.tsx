@@ -207,6 +207,8 @@ const buildUserEditFormValues = (user: UserResponse): UseEditFormValues => ({
   on_hold_expire_duration: user.on_hold_expire_duration || undefined,
   on_hold_timeout: normalizeDatePickerValueForEditForm(user.on_hold_timeout),
   proxy_settings: user.proxy_settings || undefined,
+  external_sub_url: user.external_sub_url ?? null,
+  external_sub_hwid: user.external_sub_hwid ?? null,
   next_plan: user.next_plan
     ? {
         user_template_id: user.next_plan.user_template_id ? Number(user.next_plan.user_template_id) : undefined,

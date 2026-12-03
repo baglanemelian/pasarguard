@@ -64,6 +64,7 @@ class NodeLiveIPTracker:
     def __init__(self, ttl_seconds: float = 30.0):
         self.ttl_seconds = ttl_seconds
         self._active: dict[tuple[int, str], dict[str, float]] = {}
+        self._external_active: dict[int, dict[str, tuple[float, float]]] = {}
         self._watchers: dict[int, asyncio.Task] = {}
         self._stopped = False
 
@@ -88,13 +89,66 @@ class NodeLiveIPTracker:
         user_ips[client_ip] = ts
         return email, client_ip
 
-    def get_user_ips(
+    def record_external_online(
         self,
-        node_id: int,
-        email: str,
+        user_id: int,
+        ip: str | None = None,
+        ttl_seconds: float = 90.0,
+        now: float | None = None,
+    ) -> str:
+        """Record an active external upstream session for a user with per-entry TTL."""
+        seen_at = time.time() if now is None else float(now)
+        expires_at = seen_at + max(1.0, float(ttl_seconds))
+        raw_ip = (ip or "").strip()
+        clean_ip = normalize_client_ip(raw_ip) if raw_ip and raw_ip.lower() != "upstream" else ""
+        entry_key = clean_ip or "Active"
+        user_entries = self._external_active.setdefault(int(user_id), {})
+        user_entries[entry_key] = (seen_at, expires_at)
+        return entry_key
+
+    def get_external_user_ips(
+        self,
+        user_id: int,
         server_ips: set[str] | None = None,
         now: float | None = None,
     ) -> dict[str, int]:
+        """Return non-expired external upstream IPs for a user."""
+        uid = int(user_id)
+        entries = self._external_active.get(uid)
+        if not entries:
+            return {}
+
+        current_ts = time.time() if now is None else float(now)
+        expired = [ip for ip, (_, expires_at) in entries.items() if current_ts > expires_at]
+        for ip in expired:
+            entries.pop(ip, None)
+        if not entries:
+            self._external_active.pop(uid, None)
+            return {}
+
+        result: dict[str, int] = {}
+        for raw_ip, (seen_at, _) in entries.items():
+            if raw_ip == "Active":
+                result["Active"] = max(result.get("Active", 0), int(seen_at))
+                continue
+            clean_ip = normalize_client_ip(raw_ip, server_ips)
+            target_key = clean_ip or "Active"
+            result[target_key] = max(result.get(target_key, 0), int(seen_at))
+        return result
+
+    def clear_external_user(self, user_id: int) -> None:
+        self._external_active.pop(int(user_id), None)
+
+    def get_user_ips(
+        self,
+        node_id: int,
+        email: str | None = None,
+        server_ips: set[str] | None = None,
+        now: float | None = None,
+    ) -> dict[str, int]:
+        if email is None:
+            return self.get_external_user_ips(node_id, server_ips=server_ips, now=now)
+
         key = (node_id, str(email))
         entries = self._active.get(key)
         if not entries:
@@ -125,6 +179,8 @@ class NodeLiveIPTracker:
         keys = [k for k in self._active if k[1] == target]
         for k in keys:
             self._active.pop(k, None)
+        if target.isdigit():
+            self._external_active.pop(int(target), None)
 
     def clear_node(self, node_id: int) -> None:
         keys = [k for k in self._active if k[0] == node_id]
@@ -158,6 +214,7 @@ class NodeLiveIPTracker:
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
         self._active.clear()
+        self._external_active.clear()
 
     async def _watch_node(self, node_id: int) -> None:
         backoff_steps = (2.0, 5.0, 15.0, 30.0)

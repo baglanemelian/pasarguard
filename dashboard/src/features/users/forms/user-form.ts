@@ -61,6 +61,15 @@ const userSharedSchemaShape = {
   auto_delete_in_days: z.number().optional(),
   next_plan: nextPlanModelSchema.optional(),
   template_id: z.number().optional(),
+  external_sub_url: z
+    .string()
+    .trim()
+    .refine(val => val === '' || (/^https?:\/\//i.test(val) && z.string().url().safeParse(val).success), {
+      message: 'validation.url',
+    })
+    .nullable()
+    .optional(),
+  external_sub_hwid: z.string().trim().max(256, 'userDialog.externalSub.hwidMaxLength').nullable().optional(),
 } satisfies z.ZodRawShape
 
 function refineOnHoldExpireDuration(data: { status?: string | null; on_hold_expire_duration?: number | null }, ctx: z.RefinementCtx) {
@@ -105,6 +114,8 @@ export const getDefaultUserForm = async () => {
     expire: '',
     note: '',
     group_ids: [],
+    external_sub_url: null,
+    external_sub_hwid: null,
     proxy_settings: {
       vmess: {
         id: undefined,

@@ -236,6 +236,8 @@ class User(Base, CreatedAtUTCMixin):
     auto_delete_in_days: Mapped[int | None] = mapped_column(default=None)
     hwid_limit: Mapped[int | None] = mapped_column(BigInteger, default=None)
     uuid_limit: Mapped[int | None] = mapped_column(BigInteger, default=None)
+    external_sub_url: Mapped[str | None] = mapped_column(String(2048), nullable=True, default=None)
+    external_sub_hwid: Mapped[str | None] = mapped_column(String(256), nullable=True, default=None)
     edit_at: Mapped[dt | None] = mapped_column(DateTime(timezone=True), default=None)
     last_status_change: Mapped[dt | None] = mapped_column(DateTime(timezone=True), default=None)
     _reseted_usage_query: Mapped[int | None] = query_expression(repr=False)

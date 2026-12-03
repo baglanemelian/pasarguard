@@ -1254,30 +1254,13 @@ class NodeOperation(BaseOperation):
         return ip_to_details, distinct_sessions
 
     @staticmethod
-    def _build_node_user_ips(
-        node_id: int,
-        email: str,
-        raw_ips: dict[str, int] | None,
+    def _format_ip_entries(
+        live_ips: dict[str, int],
         online_count: int | None,
-        server_ips: set[str],
         ip_to_details: dict[str, dict[str, str]],
         distinct_sessions: list[dict],
-        now_utc: dt,
+        now_ts: int,
     ) -> dict[str, int]:
-        """Build authoritative per-node formatted IP+device entries without cross-user leakage."""
-        live_ip_tracker.ensure_watching(node_id)
-        now_ts = int(now_utc.timestamp())
-
-        # Strict offline guarantee when node confirms 0 active sockets and no raw Xray IPs
-        if online_count == 0 and not raw_ips:
-            live_ip_tracker.clear_user(node_id, email)
-            return {}
-
-        live_ips: dict[str, int] = dict(raw_ips or {})
-        tracked_ips = live_ip_tracker.get_user_ips(node_id, email, server_ips, now=now_ts)
-        for t_ip, t_ts in tracked_ips.items():
-            live_ips[t_ip] = max(live_ips.get(t_ip, 0), t_ts)
-
         used_session_indices: set[int] = set()
         formatted_ips: dict[str, int] = {}
 
@@ -1311,32 +1294,66 @@ class NodeOperation(BaseOperation):
 
             return {"icon": "📱", "marketing_name": "Connected Device", "raw_model": "", "meta": ""}
 
+        for ip_val, ts_val in sorted(live_ips.items(), key=lambda item: item[1], reverse=True):
+            details = _match_session_for_ip(ip_val)
+            _insert_entry(ip_val, details, ts_val)
+
+        if online_count is not None and online_count > len(formatted_ips):
+            for idx_extra in range(len(formatted_ips), online_count):
+                extra_details = None
+                for s_idx, sess in enumerate(distinct_sessions):
+                    if s_idx not in used_session_indices:
+                        used_session_indices.add(s_idx)
+                        extra_details = sess["details"]
+                        break
+                if extra_details is None:
+                    extra_details = {
+                        "icon": "📱",
+                        "marketing_name": f"Connected Device #{idx_extra + 1}",
+                        "raw_model": "",
+                        "meta": "",
+                    }
+                _insert_entry("Active", extra_details, now_ts)
+
+        return formatted_ips
+
+    @staticmethod
+    def _build_node_user_ips(
+        node_id: int,
+        email: str,
+        raw_ips: dict[str, int] | None,
+        online_count: int | None,
+        server_ips: set[str],
+        ip_to_details: dict[str, dict[str, str]],
+        distinct_sessions: list[dict],
+        now_utc: dt,
+    ) -> dict[str, int]:
+        """Build authoritative per-node formatted IP+device entries without cross-user leakage."""
+        live_ip_tracker.ensure_watching(node_id)
+        now_ts = int(now_utc.timestamp())
+
+        # Strict offline guarantee when node confirms 0 active sockets and no raw Xray IPs
+        if online_count == 0 and not raw_ips:
+            live_ip_tracker.clear_user(node_id, email)
+            return {}
+
+        live_ips: dict[str, int] = dict(raw_ips or {})
+        tracked_ips = live_ip_tracker.get_user_ips(node_id, email, server_ips, now=now_ts)
+        for t_ip, t_ts in tracked_ips.items():
+            live_ips[t_ip] = max(live_ips.get(t_ip, 0), t_ts)
+
         if live_ips:
-            for ip_val, ts_val in sorted(live_ips.items(), key=lambda item: item[1], reverse=True):
-                details = _match_session_for_ip(ip_val)
-                _insert_entry(ip_val, details, ts_val)
-
-            if online_count is not None and online_count > len(formatted_ips):
-                for idx_extra in range(len(formatted_ips), online_count):
-                    extra_details = None
-                    for s_idx, sess in enumerate(distinct_sessions):
-                        if s_idx not in used_session_indices:
-                            used_session_indices.add(s_idx)
-                            extra_details = sess["details"]
-                            break
-                    if extra_details is None:
-                        extra_details = {
-                            "icon": "📱",
-                            "marketing_name": f"Connected Device #{idx_extra + 1}",
-                            "raw_model": "",
-                            "meta": "",
-                        }
-                    _insert_entry("Active", extra_details, now_ts)
-
-            return formatted_ips
+            return NodeOperation._format_ip_entries(
+                live_ips=live_ips,
+                online_count=online_count,
+                ip_to_details=ip_to_details,
+                distinct_sessions=distinct_sessions,
+                now_ts=now_ts,
+            )
 
         # Node reports online_count > 0 even though Xray hasn't flushed raw IPs or log lines yet
         if online_count is not None and online_count > 0:
+            formatted_ips: dict[str, int] = {}
             used_fallback_ips: set[str] = set()
             for idx in range(online_count):
                 if idx < len(distinct_sessions):
@@ -1351,7 +1368,7 @@ class NodeOperation(BaseOperation):
                         if (now_utc - s_created).total_seconds() <= 86400:
                             used_fallback_ips.add(cand_ip)
                             s_ip = cand_ip
-                    _insert_entry(s_ip or "Active", details, now_ts)
+                    key = format_device_ip_key(s_ip or "Active", details)
                 else:
                     fallback_details = {
                         "icon": "📱",
@@ -1359,7 +1376,10 @@ class NodeOperation(BaseOperation):
                         "raw_model": "",
                         "meta": "",
                     }
-                    _insert_entry("Active", fallback_details, now_ts)
+                    key = format_device_ip_key("Active", fallback_details)
+                if key in formatted_ips:
+                    key = f"{key} ({idx + 1})"
+                formatted_ips[key] = now_ts
             return formatted_ips
 
         return {}
@@ -1375,6 +1395,7 @@ class NodeOperation(BaseOperation):
         online_count = await self._get_node_user_online_count_safe(node_id, email)
 
         now_utc = dt.now(UTC)
+        now_ts = int(now_utc.timestamp())
         ip_to_details, distinct_sessions = await self._resolve_user_devices(db, db_user, server_ips)
         formatted_ips = self._build_node_user_ips(
             node_id=node_id,
@@ -1386,6 +1407,16 @@ class NodeOperation(BaseOperation):
             distinct_sessions=distinct_sessions,
             now_utc=now_utc,
         )
+        if not formatted_ips:
+            external_ips = live_ip_tracker.get_external_user_ips(db_user.id, server_ips, now=now_ts)
+            if external_ips:
+                formatted_ips = self._format_ip_entries(
+                    live_ips=external_ips,
+                    online_count=None,
+                    ip_to_details=ip_to_details,
+                    distinct_sessions=distinct_sessions,
+                    now_ts=now_ts,
+                )
         return UserIPList(ips=formatted_ips)
 
     async def _get_user_ip_list_remote(self, db: AsyncSession, node_id: int, user_id: int) -> UserIPList:
@@ -1428,6 +1459,7 @@ class NodeOperation(BaseOperation):
                 node_online_counts[node_id] = None
 
         now_utc = dt.now(UTC)
+        now_ts = int(now_utc.timestamp())
         ip_to_details, distinct_sessions = await self._resolve_user_devices(db, db_user, server_ips)
 
         results: dict[int, UserIPList] = {}
@@ -1444,6 +1476,25 @@ class NodeOperation(BaseOperation):
             )
             if node_ips:
                 results[node_id] = UserIPList(ips=node_ips)
+
+        external_ips = live_ip_tracker.get_external_user_ips(db_user.id, server_ips, now=now_ts)
+        if external_ips:
+            ext_formatted = self._format_ip_entries(
+                live_ips=external_ips,
+                online_count=None,
+                ip_to_details=ip_to_details,
+                distinct_sessions=distinct_sessions,
+                now_ts=now_ts,
+            )
+            if ext_formatted:
+                target_node_id = next(iter(results), nodes[0][0] if nodes else 0)
+                if target_node_id in results and results[target_node_id] is not None:
+                    merged_ips = dict(results[target_node_id].ips)
+                    for k, v in ext_formatted.items():
+                        merged_ips[k] = max(merged_ips.get(k, 0), v)
+                    results[target_node_id] = UserIPList(ips=merged_ips)
+                else:
+                    results[target_node_id] = UserIPList(ips=ext_formatted)
 
         return UserIPListAll(nodes=results)
 

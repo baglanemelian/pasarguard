@@ -51,6 +51,8 @@ class User(BaseModel):
     auto_delete_in_days: int | None = Field(default=None)
     hwid_limit: int | None = Field(default=None)
     uuid_limit: int | None = Field(default=None, ge=0, description="Max concurrent IPs for this user/UUID")
+    external_sub_url: str | None = Field(default=None, max_length=2048)
+    external_sub_hwid: str | None = Field(default=None, max_length=256)
     next_plan: NextPlanModel | None = Field(default=None)
 
 

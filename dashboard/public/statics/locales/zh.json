@@ -3290,6 +3290,17 @@
   "downloadFailed": "下载配置失败",
   "more": "更多",
   "userDialog": {
+    "externalSub": {
+      "title": "外部上游订阅（可选）",
+      "description": "为该用户覆盖全局外部上游订阅链接和 x-hwid 请求头。留空则使用全局设置。",
+      "urlLabel": "上游订阅链接",
+      "urlPlaceholder": "https://example.com/sub/...",
+      "urlHint": "可选的每用户专属上游订阅链接。清空即可恢复使用全局上游链接。",
+      "hwidLabel": "自定义 x-hwid 请求头",
+      "hwidPlaceholder": "留空以使用全局 HWID",
+      "hwidHint": "可选的该用户上游订阅请求专用 x-hwid 请求头。",
+      "hwidMaxLength": "自定义 HWID 最多不能超过 256 个字符"
+    },
     "revokeSubscription": "吊销订阅",
     "usage": "用量",
     "hwidLimit": "HWID 限制",

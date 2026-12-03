@@ -307,11 +307,22 @@ class SubscriptionOperation(BaseOperation):
         sub_settings = await subscription_settings()
         randomize_order = sub_settings.randomize_order
 
-        # External Upstream Subscription mode: serve live nodes fetched from configured upstream URL
+        # External Upstream Subscription mode: per-user override takes precedence over global setting
+        user_upstream_url = (getattr(user, "external_sub_url", None) or "").strip()
+        user_upstream_hwid = (getattr(user, "external_sub_hwid", None) or "").strip() or None
+        effective_url: str | None = None
+        effective_hwid: str | None = None
+
+        if user_upstream_url:
+            effective_url = user_upstream_url
+            effective_hwid = user_upstream_hwid or sub_settings.external_sub_hwid
+        elif sub_settings.external_sub_enabled and sub_settings.external_sub_url:
+            effective_url = sub_settings.external_sub_url
+            effective_hwid = sub_settings.external_sub_hwid
+
         status_val = getattr(user.status, "value", user.status)
         if (
-            sub_settings.external_sub_enabled
-            and sub_settings.external_sub_url
+            effective_url
             and status_val in (UserStatus.active.value, UserStatus.on_hold.value, UserStatus.active, UserStatus.on_hold)
         ):
             from app.subscription.upstream import build_upstream_subscription
@@ -319,8 +330,8 @@ class SubscriptionOperation(BaseOperation):
             cfg_format = config.get("config_format", "")
             as_b64 = bool(config.get("as_base64", False))
             content = await build_upstream_subscription(
-                url=sub_settings.external_sub_url,
-                hwid=sub_settings.external_sub_hwid,
+                url=effective_url,
+                hwid=effective_hwid,
                 config_format=cfg_format,
                 as_base64=as_b64,
                 randomize_order=randomize_order,

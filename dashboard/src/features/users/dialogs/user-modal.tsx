@@ -53,6 +53,7 @@ import {
   ChevronDown,
   EllipsisVertical,
   Fingerprint,
+  Globe,
   Info,
   Layers,
   Link2Off,
@@ -354,6 +355,7 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
   const [isSubscriptionClientsModalOpen, setSubscriptionClientsModalOpen] = useState(false)
   const [isActionsMenuOpen, setActionsMenuOpen] = useState(false)
   const [onHoldExpireUnit, setOnHoldExpireUnit] = useState<TimeUnit>('days')
+  const [externalSubAccordionValue, setExternalSubAccordionValue] = useState<string>('')
 
   // Watch next plan values directly for reactivity
   const nextPlanUserTemplateId = form.watch('next_plan.user_template_id')
@@ -387,9 +389,17 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
       setNextPlanEnabled(false)
       setNextPlanManuallyDisabled(false)
       setActionsMenuOpen(false)
+      setExternalSubAccordionValue('')
     } else {
       setNextPlanManuallyDisabled(false)
       if (editingUser) {
+        const hasExternalSub = Boolean(
+          editingUserData?.external_sub_url ||
+            editingUserData?.external_sub_hwid ||
+            form.getValues('external_sub_url') ||
+            form.getValues('external_sub_hwid'),
+        )
+        setExternalSubAccordionValue(hasExternalSub ? 'externalSub' : '')
         // Check both form values and editingUserData prop for next_plan
         // This ensures we catch the data even if form hasn't been populated yet
         const nextPlanFromForm = form.getValues('next_plan')
@@ -414,6 +424,7 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
       } else {
         // For create mode, always start with switch off
         setNextPlanEnabled(false)
+        setExternalSubAccordionValue('')
       }
     }
   }, [isDialogOpen, editingUser, form, editingUserData])
@@ -443,6 +454,7 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
         setNextPlanEnabled(false)
         setNextPlanManuallyDisabled(false)
         setOnHoldExpireUnit('days')
+        setExternalSubAccordionValue('')
       }
       onOpenChange(open)
     },
@@ -998,6 +1010,10 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
               errorMessage = errors.status.message
             } else if (firstError === 'on_hold_expire_duration' && errors.on_hold_expire_duration?.message) {
               errorMessage = errors.on_hold_expire_duration.message
+            } else if (firstError === 'external_sub_url' && errors.external_sub_url?.message) {
+              errorMessage = t(errors.external_sub_url.message, { defaultValue: errors.external_sub_url.message })
+            } else if (firstError === 'external_sub_hwid' && errors.external_sub_hwid?.message) {
+              errorMessage = t(errors.external_sub_hwid.message, { defaultValue: errors.external_sub_hwid.message })
             }
 
             toast.error(errorMessage)
@@ -1063,6 +1079,8 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
 
         const normalizedDataLimitGb = Number(preparedValues.data_limit ?? 0)
         const hasDataLimit = Number.isFinite(normalizedDataLimitGb) && normalizedDataLimitGb > 0
+        const trimmedExternalSubUrl = typeof preparedValues.external_sub_url === 'string' ? preparedValues.external_sub_url.trim() : ''
+        const trimmedExternalSubHwid = typeof preparedValues.external_sub_hwid === 'string' ? preparedValues.external_sub_hwid.trim() : ''
 
         // Prepare next plan data
         const sendValues: any = {
@@ -1072,6 +1090,8 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
           uuid_limit: (preparedValues as any).uuid_limit == null ? null : Number.isFinite(Number((preparedValues as any).uuid_limit)) ? Math.round(Number((preparedValues as any).uuid_limit)) : null,
           data_limit_reset_strategy: canUseResetStrategy && hasDataLimit ? preparedValues.data_limit_reset_strategy : 'no_reset',
           expire: preparedValues.expire,
+          external_sub_url: trimmedExternalSubUrl || null,
+          external_sub_hwid: trimmedExternalSubHwid || null,
           ...(hasProxySettings ? { proxy_settings: cleanedProxySettings } : {}),
         }
 
@@ -1170,7 +1190,20 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
         setActiveTab('groups')
         setSelectedTemplateId(null)
       } catch (error: any) {
-        const fields = ['username', 'data_limit', 'hwid_limit', 'uuid_limit', 'expire', 'note', 'data_limit_reset_strategy', 'on_hold_expire_duration', 'on_hold_timeout', 'group_ids']
+        const fields = [
+          'username',
+          'data_limit',
+          'hwid_limit',
+          'uuid_limit',
+          'expire',
+          'note',
+          'data_limit_reset_strategy',
+          'on_hold_expire_duration',
+          'on_hold_timeout',
+          'group_ids',
+          'external_sub_url',
+          'external_sub_hwid',
+        ]
         handleError({ error, fields, form, contextKey: 'users' })
       } finally {
         setLoading(false)
@@ -2310,6 +2343,80 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
                         </div>
                       )}
                     </div>
+                  )}
+                  {/* External Upstream Subscription (Optional) */}
+                  {activeTab === 'groups' && (
+                    <Accordion type="single" collapsible value={externalSubAccordionValue} onValueChange={setExternalSubAccordionValue} className="my-4 w-full">
+                      <AccordionItem className="rounded-sm border px-4 [&_[data-state=closed]]:no-underline [&_[data-state=open]]:no-underline" value="externalSub">
+                        <AccordionTrigger>
+                          <div className="flex items-center gap-2">
+                            <Globe className="h-4 w-4" />
+                            <span>{t('userDialog.externalSub.title')}</span>
+                          </div>
+                        </AccordionTrigger>
+                        <AccordionContent className="space-y-4 px-2 pt-1 pb-4">
+                          <p className="text-muted-foreground text-xs">{t('userDialog.externalSub.description')}</p>
+                          <FormField
+                            control={form.control}
+                            name="external_sub_url"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>{t('userDialog.externalSub.urlLabel')}</FormLabel>
+                                <FormControl>
+                                  <Input
+                                    type="url"
+                                    dir="ltr"
+                                    placeholder={t('userDialog.externalSub.urlPlaceholder')}
+                                    {...field}
+                                    value={field.value ?? ''}
+                                    onChange={e => {
+                                      const nextValue = e.target.value
+                                      field.onChange(nextValue)
+                                      handleFieldChange('external_sub_url', nextValue)
+                                    }}
+                                    onBlur={() => {
+                                      field.onBlur()
+                                      handleFieldBlur('external_sub_url')
+                                    }}
+                                  />
+                                </FormControl>
+                                <FormDescription className="text-xs">{t('userDialog.externalSub.urlHint')}</FormDescription>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                          <FormField
+                            control={form.control}
+                            name="external_sub_hwid"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>{t('userDialog.externalSub.hwidLabel')}</FormLabel>
+                                <FormControl>
+                                  <Input
+                                    type="text"
+                                    dir="ltr"
+                                    placeholder={t('userDialog.externalSub.hwidPlaceholder')}
+                                    {...field}
+                                    value={field.value ?? ''}
+                                    onChange={e => {
+                                      const nextValue = e.target.value
+                                      field.onChange(nextValue)
+                                      handleFieldChange('external_sub_hwid', nextValue)
+                                    }}
+                                    onBlur={() => {
+                                      field.onBlur()
+                                      handleFieldBlur('external_sub_hwid')
+                                    }}
+                                  />
+                                </FormControl>
+                                <FormDescription className="text-xs">{t('userDialog.externalSub.hwidHint')}</FormDescription>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        </AccordionContent>
+                      </AccordionItem>
+                    </Accordion>
                   )}
                   {renderUserMetaPanel('hidden lg:block')}
                 </div>

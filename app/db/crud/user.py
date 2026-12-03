@@ -108,6 +108,13 @@ def _safe_on_hold_expire_duration(duration: int | None) -> int | None:
     return min(duration, MAX_ON_HOLD_EXPIRE_DURATION_SECONDS)
 
 
+def _normalize_optional_str(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = str(value).strip()
+    return cleaned or None
+
+
 def _resolve_enabled_user_status(user: User) -> UserStatus:
     now = datetime.now(UTC)
     if user.expire is not None and user.expire.replace(tzinfo=UTC) <= now:
@@ -956,6 +963,9 @@ async def create_user(
     if new_user.uuid_limit is not None:
         db_user.uuid_limit = new_user.uuid_limit
 
+    db_user.external_sub_url = _normalize_optional_str(getattr(new_user, "external_sub_url", None))
+    db_user.external_sub_hwid = _normalize_optional_str(getattr(new_user, "external_sub_hwid", None))
+
     db_user.proxy_settings = new_user.proxy_settings.dict()
 
     db.add(db_user)
@@ -991,6 +1001,8 @@ async def create_users_bulk(
         db_user.on_hold_timeout = new_user.on_hold_timeout or None
         db_user.hwid_limit = new_user.hwid_limit if new_user.hwid_limit is not None else None
         db_user.uuid_limit = new_user.uuid_limit if new_user.uuid_limit is not None else None
+        db_user.external_sub_url = _normalize_optional_str(getattr(new_user, "external_sub_url", None))
+        db_user.external_sub_hwid = _normalize_optional_str(getattr(new_user, "external_sub_hwid", None))
         db_user.proxy_settings = new_user.proxy_settings.dict()
         db_users.append(db_user)
 
@@ -1145,6 +1157,16 @@ async def modify_user(
 
     if "uuid_limit" in modify.model_fields_set:
         db_user.uuid_limit = modify.uuid_limit
+
+    fields_set = getattr(modify, "model_fields_set", None)
+    if (fields_set is not None and "external_sub_url" in fields_set) or (
+        fields_set is None and getattr(modify, "external_sub_url", None) is not None
+    ):
+        db_user.external_sub_url = _normalize_optional_str(modify.external_sub_url)
+    if (fields_set is not None and "external_sub_hwid" in fields_set) or (
+        fields_set is None and getattr(modify, "external_sub_hwid", None) is not None
+    ):
+        db_user.external_sub_hwid = _normalize_optional_str(modify.external_sub_hwid)
 
     if modify.next_plan is not None:
         db_user.next_plan = NextPlan(

@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.routing import APIRoute
 from sqlalchemy.exc import DBAPIError
 
-from app.db.base import database_pool_summary
+from app.db.base import database_pool_summary, ensure_user_external_sub_columns
 from app.lifecycle import on_shutdown, on_startup
 from app.middlewares import setup_middleware
 from app.nats import is_multi_worker, require_nats_if_multiworker
@@ -364,6 +364,13 @@ def create_app() -> FastAPI:
     setup_middleware(app)
 
     on_startup(_validate_subscription_path)
+    on_startup(ensure_user_external_sub_columns)
+
+    if runtime_settings.role.runs_panel or runtime_settings.role.runs_scheduler:
+        from app.jobs.sync_upstream_usage import start_upstream_sync_loop, stop_upstream_sync_loop
+
+        on_startup(start_upstream_sync_loop)
+        on_shutdown(stop_upstream_sync_loop)
 
     if runtime_settings.role.runs_panel:
         import dashboard

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+from datetime import UTC, datetime as dt
 import hashlib
 import json
 import random
@@ -392,3 +393,124 @@ async def build_upstream_subscription(
     if as_base64:
         return base64.b64encode(joined.encode("utf-8")).decode("ascii")
     return joined
+
+
+def _parse_iso_utc(raw_value: Any) -> dt | None:
+    if not raw_value:
+        return None
+    if isinstance(raw_value, dt):
+        return raw_value.replace(tzinfo=UTC) if raw_value.tzinfo is None else raw_value.astimezone(UTC)
+    text = str(raw_value).strip()
+    if not text:
+        return None
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = dt.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def _parse_subscription_userinfo(header_value: str | None) -> int | None:
+    if not header_value:
+        return None
+    upload: int | None = None
+    download: int | None = None
+    for part in str(header_value).split(";"):
+        if "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        key = k.strip().lower()
+        val_str = v.strip()
+        if key in ("upload", "download"):
+            try:
+                val = max(0, int(float(val_str)))
+            except ValueError:
+                continue
+            if key == "upload":
+                upload = val
+            else:
+                download = val
+    if upload is None and download is None:
+        return None
+    return (upload or 0) + (download or 0)
+
+
+async def _extract_json_dict(resp: Any) -> dict[str, Any] | None:
+    try:
+        data = await resp.json()
+        if isinstance(data, dict):
+            return data
+    except Exception:
+        pass
+    try:
+        raw_text = await resp.text(errors="replace")
+        data = json.loads(raw_text)
+        if isinstance(data, dict):
+            return data
+    except Exception:
+        return None
+    return None
+
+
+async def fetch_upstream_info(
+    url: str, hwid: str | None = None, timeout_seconds: float = 12.0
+) -> dict[str, Any] | None:
+    """Fetch upstream traffic and online status from /info JSON or subscription-userinfo header."""
+    base_url = (url or "").strip()
+    if not base_url:
+        return None
+
+    effective_hwid = (hwid or "").strip() or _default_panel_hwid()
+    headers = {
+        "User-Agent": "Happ/4.8.0/Android",
+        "Accept": "application/json, */*",
+        "x-hwid": effective_hwid,
+    }
+    timeout = aiohttp.ClientTimeout(total=timeout_seconds)
+    info_url = f"{base_url.rstrip('/')}/info"
+
+    try:
+        async with aiohttp.ClientSession(timeout=timeout, trust_env=False) as session:
+            try:
+                async with session.get(info_url, headers=headers, allow_redirects=True) as resp:
+                    if resp.status == 200:
+                        data = await _extract_json_dict(resp)
+                        if data is not None:
+                            raw_used = data.get("used_traffic")
+                            if raw_used is None:
+                                raw_used = data.get("lifetime_used_traffic")
+                            try:
+                                used_traffic = max(0, int(raw_used or 0))
+                            except (TypeError, ValueError):
+                                used_traffic = 0
+                            online_at = _parse_iso_utc(data.get("online_at"))
+                            raw_status = data.get("status")
+                            status_val = str(raw_status) if raw_status is not None else None
+                            return {
+                                "used_traffic": used_traffic,
+                                "online_at": online_at,
+                                "status": status_val,
+                            }
+            except Exception as exc:
+                logger.debug(f"Upstream /info lookup failed for {info_url}: {exc}")
+
+            async with session.get(base_url, headers=headers, allow_redirects=True) as resp:
+                if resp.status >= 400:
+                    logger.warning(f"Upstream subscription info fallback HTTP {resp.status} for {base_url}")
+                    return None
+                header_val = resp.headers.get("subscription-userinfo")
+                used_traffic = _parse_subscription_userinfo(header_val)
+                if used_traffic is None:
+                    return None
+                return {
+                    "used_traffic": used_traffic,
+                    "online_at": None,
+                    "status": None,
+                }
+    except Exception as exc:
+        logger.warning(f"Failed to fetch upstream info from {base_url}: {exc}")
+        return None

@@ -1881,6 +1881,17 @@
   "nodeModal.status.connecting": "Connecting",
   "nodeModal.status.connected": "Connected",
   "userDialog": {
+    "externalSub": {
+      "title": "External Upstream Subscription (Optional)",
+      "description": "Override the global external upstream subscription URL and x-hwid header for this user. Leave empty to use global settings.",
+      "urlLabel": "Upstream Subscription URL",
+      "urlPlaceholder": "https://example.com/sub/...",
+      "urlHint": "Optional per-user upstream subscription URL. Clear to revert to the global upstream link.",
+      "hwidLabel": "Custom x-hwid Header",
+      "hwidPlaceholder": "Leave empty to use global HWID",
+      "hwidHint": "Optional custom x-hwid header for this user's upstream subscription requests.",
+      "hwidMaxLength": "Custom HWID must be at most 256 characters"
+    },
     "absolute": "Absolute",
     "custom": "Custom",
     "dataLimit": "Data Limit",
