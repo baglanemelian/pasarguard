@@ -1195,12 +1195,34 @@ class NodeOperation(BaseOperation):
         except Exception as e:
             logger.debug(f"Error reading UserSubscriptionUpdate for user {db_user.id}: {e}")
 
+        ip_desktop_hwid: dict[str, dict] = {}
+        for s_ip, _s_ua, s_hw, _s_created in sub_records:
+            client_ip = normalize_client_ip(s_ip, server_ips)
+            if not client_ip or not s_hw or client_ip in ip_desktop_hwid:
+                continue
+            hw_data = hwid_details.get(s_hw)
+            if not hw_data:
+                continue
+            hw_os = (hw_data.get("device_os") or "").lower()
+            hw_model = (hw_data.get("device_model") or "").lower()
+            if any(k in hw_os for k in ("windows", "mac", "darwin", "linux")) or any(
+                k in hw_model for k in ("x86_64", "amd64")
+            ):
+                ip_desktop_hwid[client_ip] = hw_data
+
         ip_to_details: dict[str, dict[str, str]] = {}
         distinct_sessions: list[dict] = []
         seen_device_keys: dict[tuple[str, str], int] = {}
 
         for s_ip, s_ua, s_hw, s_created in sub_records:
+            client_ip = normalize_client_ip(s_ip, server_ips)
             hw_data = hwid_details.get(s_hw, {})
+            if not s_hw and client_ip and client_ip in ip_desktop_hwid:
+                ua_only = parse_device_details(user_agent=s_ua)
+                ua_os_lower = (ua_only.get("os_info") or "").lower()
+                is_mobile_ua = any(k in ua_os_lower for k in ("android", "ios", "iphone", "ipad", "ipod"))
+                if not is_mobile_ua and (ua_only.get("icon") == "💻" or not ua_os_lower):
+                    hw_data = ip_desktop_hwid[client_ip]
             details = parse_device_details(
                 user_agent=s_ua,
                 hwid=s_hw,
@@ -1208,7 +1230,6 @@ class NodeOperation(BaseOperation):
                 os_version=hw_data.get("os_version"),
                 device_model=hw_data.get("device_model"),
             )
-            client_ip = normalize_client_ip(s_ip, server_ips)
 
             if client_ip and client_ip not in ip_to_details:
                 ip_to_details[client_ip] = details

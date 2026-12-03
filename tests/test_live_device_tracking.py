@@ -6,9 +6,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
 # Ensure tests run cleanly even when invoked without explicit PYTHONPATH
 from app.core.xray import XRayConfig
-from app.db.models import UserStatus
+from app.db.base import Base
+from app.db.models import User, UserHWID, UserStatus, UserSubscriptionUpdate
 from app.jobs import ip_limit_checker
 from app.node.live_tracker import NodeLiveIPTracker, live_ip_tracker, normalize_client_ip
 from app.node import sync as node_sync
@@ -45,6 +48,111 @@ def test_device_catalog_and_details():
     assert unknown["marketing_name"] == "CUSTOM-XYZ-99"
     assert unknown["raw_model"] == ""
     assert unknown["client_name"] == "Happ"
+
+
+def test_desktop_vpn_clients_and_windows_formatting():
+    clash_verge = parse_device_details(user_agent="clash-verge/v2.5.10")
+    assert clash_verge["icon"] == "💻"
+    assert clash_verge["marketing_name"] == "Clash Verge Desktop"
+    assert clash_verge["marketing_name"] != "Connected Device"
+    assert clash_verge["client_name"] == "clash-verge"
+    assert clash_verge["meta"] == "clash-verge"
+
+    for ua, expected_label in [
+        ("clash-nyanpasu/1.6.1", "Clash Nyanpasu Desktop"),
+        ("v2rayN/6.45", "v2rayN PC"),
+        ("nekoray/3.26", "NekoRay Desktop"),
+        ("throne/1.0.0", "Throne Desktop"),
+        ("ClashX/1.118.0", "ClashX Desktop"),
+        ("mihomo/1.18.0", "Mihomo Desktop"),
+        ("flclash/0.8.0", "FlClash Desktop"),
+        ("hiddify-next/2.0.5", "Hiddify Desktop"),
+        ("sing-box/1.9.0", "sing-box Desktop"),
+    ]:
+        parsed = parse_device_details(user_agent=ua)
+        assert parsed["icon"] == "💻"
+        assert parsed["marketing_name"] == expected_label
+
+    assert parse_device_details(user_agent="Shadowrocket/2.2")["icon"] == "📱"
+    assert parse_device_details(user_agent="Shadowrocket/2.2")["os_info"] == "iOS"
+    assert parse_device_details(user_agent="v2rayNG/1.8.23")["os_info"] == "Android"
+    assert parse_device_details(user_agent="Stash/2.5.0")["os_info"] == "Apple"
+
+    win_pc = parse_device_details(
+        user_agent="clash-verge/v2.5.10",
+        device_os="Windows",
+        os_version="10_10.0.19045",
+        device_model="Guwanch_x86_64",
+    )
+    assert win_pc["icon"] == "💻"
+    assert win_pc["marketing_name"] == "Guwanch (Windows PC)"
+    assert win_pc["raw_model"] == "x86_64"
+    assert win_pc["os_info"] == "Windows 10 (10.0.19045)"
+    assert win_pc["client_name"] == "clash-verge"
+    assert win_pc["meta"] == "Windows 10 (10.0.19045) • clash-verge"
+
+    amd_pc = parse_device_details(device_model="DESKTOP-XYZ_amd64")
+    assert amd_pc["icon"] == "💻"
+    assert amd_pc["marketing_name"] == "DESKTOP-XYZ"
+    assert amd_pc["raw_model"] == "amd64"
+
+
+@pytest.mark.asyncio
+async def test_resolve_user_devices_enriches_no_hwid_desktop_client_from_same_ip():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    now = dt.now(UTC)
+
+    async with session_factory() as db:
+        user = User(username="pc_user", status=UserStatus.active)
+        db.add(user)
+        await db.commit()
+        await db.refresh(user)
+
+        hw = UserHWID(
+            user_id=user.id,
+            hwid="pc-hwid-1",
+            device_os="Windows",
+            os_version="10_10.0.19045",
+            device_model="Guwanch_x86_64",
+        )
+        hw.last_used_at = now - td(minutes=10)
+
+        sub_old_pc = UserSubscriptionUpdate(
+            user_id=user.id,
+            user_agent="Happ/2.4.1",
+            ip="185.194.37.96",
+            hwid="pc-hwid-1",
+        )
+        sub_old_pc.created_at = now - td(minutes=10)
+
+        sub_clash_verge = UserSubscriptionUpdate(
+            user_id=user.id,
+            user_agent="clash-verge/v2.5.10",
+            ip="185.194.37.96",
+            hwid=None,
+        )
+        sub_clash_verge.created_at = now - td(minutes=1)
+
+        db.add_all([hw, sub_old_pc, sub_clash_verge])
+        await db.commit()
+
+        node_op = NodeOperation(operator_type=OperatorType.SYSTEM)
+        with patch("app.subscription.sub_update_buffer.flush_user_sub_updates", AsyncMock(return_value=0)):
+            ip_to_details, _ = await node_op._resolve_user_devices(db, user, {"127.0.0.1"})
+
+    await engine.dispose()
+
+    details = ip_to_details["185.194.37.96"]
+    assert details["icon"] == "💻"
+    assert details["marketing_name"] == "Guwanch (Windows PC)"
+    assert details["raw_model"] == "x86_64"
+    assert details["os_info"] == "Windows 10 (10.0.19045)"
+    assert details["client_name"] == "clash-verge"
+    assert details["meta"] == "Windows 10 (10.0.19045) • clash-verge"
 
 
 def test_live_ip_tracker_normalization_ttl_and_clear():

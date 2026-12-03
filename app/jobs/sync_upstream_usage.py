@@ -17,8 +17,8 @@ from app.utils.logger import get_logger
 logger = get_logger("sync-upstream-usage")
 
 UPSTREAM_SYNC_INTERVAL_SECONDS = 15.0
-UPSTREAM_ONLINE_FRESHNESS_SECONDS = 180.0
-EXTERNAL_ONLINE_TTL_SECONDS = 90.0
+UPSTREAM_ONLINE_FRESHNESS_SECONDS = 45.0
+EXTERNAL_ONLINE_TTL_SECONDS = 35.0
 RECENT_ACTIVITY_WINDOW = td(hours=24)
 
 _UPSTREAM_BASELINES: dict[tuple[str, str], int] = {}
@@ -190,8 +190,12 @@ async def sync_upstream_usage_once() -> None:
                         u.id,
                         ip,
                         ttl_seconds=EXTERNAL_ONLINE_TTL_SECONDS,
+                        replace=True,
                     )
                     db_dirty = True
+            else:
+                for u in target_users:
+                    live_ip_tracker.clear_external_user(u.id)
 
         if db_dirty:
             await db.commit()

@@ -445,6 +445,9 @@ async def test_sync_upstream_usage_baseline_delta_isolation_limit_reset_and_live
         assert r.used_traffic == 5_000_000
         assert r.lifetime_used_traffic == 5_000_000
 
+    # Stale online_at (>45s) with delta == 0 must clear external live state immediately
+    assert live_ip_tracker.get_user_ips(uid_recent) == {}
+
     await engine.dispose()
     live_ip_tracker._external_active.clear()
     reset_upstream_sync_state()
@@ -455,6 +458,84 @@ def test_live_ip_tracker_external_online_ttl_expiry():
     tracker.record_external_online(77, "177.202.69.101", ttl_seconds=90.0, now=1000.0)
     assert tracker.get_user_ips(77, now=1050.0) == {"177.202.69.101": 1000}
     assert tracker.get_user_ips(77, now=1091.0) == {}
+
+    # replace=True removes previous ghost IP when switching devices/IPs
+    tracker.record_external_online(77, "80.47.224.193", now=2000.0, replace=True)
+    tracker.record_external_online(77, "185.194.37.96", now=2010.0, replace=True)
+    assert tracker.get_user_ips(77, now=2015.0) == {"185.194.37.96": 2010}
+    assert tracker.get_user_ips(77, now=2046.0) == {}
+
+
+@pytest.mark.asyncio
+async def test_sync_upstream_usage_clears_stale_and_replaces_switched_ip():
+    reset_upstream_sync_state()
+    live_ip_tracker._external_active.clear()
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    @asynccontextmanager
+    async def _test_get_db():
+        async with session_factory() as s:
+            yield s
+
+    now = dt.now(UTC)
+    async with session_factory() as db:
+        u = User(
+            username="switcher",
+            status=UserStatus.active,
+            used_traffic=0,
+            external_sub_url="https://switch.upstream/sub/1",
+        )
+        db.add(u)
+        await db.commit()
+        await db.refresh(u)
+
+        sub1 = UserSubscriptionUpdate(user_id=u.id, user_agent="Happ/4.8", ip="80.47.224.193")
+        sub1.created_at = now - td(minutes=2)
+        db.add(sub1)
+        await db.commit()
+        uid = u.id
+
+    sub_settings = Subscription(rules=[SubRule(pattern=".*", target=ConfigFormat.links_base64)])
+
+    # Tick 1: online on phone IP 80.47.224.193
+    tick_data = {"used_traffic": 1000, "online_at": dt.now(UTC) - td(seconds=10), "status": "active"}
+
+    async def _mock_fetch(url: str, hwid: str | None = None, timeout_seconds: float = 12.0):
+        return dict(tick_data)
+
+    with (
+        patch("app.jobs.sync_upstream_usage.GetDB", _test_get_db),
+        patch("app.jobs.sync_upstream_usage.subscription_settings", AsyncMock(return_value=sub_settings)),
+        patch("app.jobs.sync_upstream_usage.flush_user_sub_updates", AsyncMock(return_value=0)),
+        patch("app.jobs.sync_upstream_usage.fetch_upstream_info", side_effect=_mock_fetch),
+    ):
+        await sync_upstream_usage_once()
+        assert list(live_ip_tracker.get_user_ips(uid).keys()) == ["80.47.224.193"]
+
+        # User switches to PC IP 185.194.37.96 -> old phone IP must be replaced, not kept
+        async with session_factory() as db:
+            sub2 = UserSubscriptionUpdate(user_id=uid, user_agent="clash-verge/v2.5.10", ip="185.194.37.96")
+            sub2.created_at = dt.now(UTC)
+            db.add(sub2)
+            await db.commit()
+
+        tick_data["online_at"] = dt.now(UTC) - td(seconds=5)
+        await sync_upstream_usage_once()
+        assert list(live_ip_tracker.get_user_ips(uid).keys()) == ["185.194.37.96"]
+
+        # Upstream online_at becomes stale (>45s) and delta == 0 -> immediately cleared to {}
+        tick_data["online_at"] = dt.now(UTC) - td(seconds=60)
+        await sync_upstream_usage_once()
+        assert live_ip_tracker.get_user_ips(uid) == {}
+
+    await engine.dispose()
+    live_ip_tracker._external_active.clear()
+    reset_upstream_sync_state()
 
 
 @pytest.mark.asyncio

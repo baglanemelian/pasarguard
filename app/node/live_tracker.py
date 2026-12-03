@@ -93,8 +93,9 @@ class NodeLiveIPTracker:
         self,
         user_id: int,
         ip: str | None = None,
-        ttl_seconds: float = 90.0,
+        ttl_seconds: float = 35.0,
         now: float | None = None,
+        replace: bool = False,
     ) -> str:
         """Record an active external upstream session for a user with per-entry TTL."""
         seen_at = time.time() if now is None else float(now)
@@ -102,8 +103,12 @@ class NodeLiveIPTracker:
         raw_ip = (ip or "").strip()
         clean_ip = normalize_client_ip(raw_ip) if raw_ip and raw_ip.lower() != "upstream" else ""
         entry_key = clean_ip or "Active"
-        user_entries = self._external_active.setdefault(int(user_id), {})
-        user_entries[entry_key] = (seen_at, expires_at)
+        uid = int(user_id)
+        if replace:
+            self._external_active[uid] = {entry_key: (seen_at, expires_at)}
+        else:
+            user_entries = self._external_active.setdefault(uid, {})
+            user_entries[entry_key] = (seen_at, expires_at)
         return entry_key
 
     def get_external_user_ips(
